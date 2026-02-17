@@ -2,3 +2,8 @@ import "./download-game-artifact";
 import "./get-game-backup-preview";
 import "./select-game-backup-path";
 import "./upload-save-game";
+import "./get-cloud-storage-config";
+import "./set-cloud-storage-config";
+import "./select-self-hosted-folder";
+import "./validate-storage-path";
+import "./get-game-artifacts";

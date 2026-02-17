@@ -1,6 +1,11 @@
 import { useToast } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
-import type { LudusaviBackup, GameArtifact, GameShop } from "@types";
+import type {
+  LudusaviBackup,
+  GameArtifact,
+  GameShop,
+  CloudStorageConfig,
+} from "@types";
 import React, {
   createContext,
   useCallback,
@@ -86,8 +91,22 @@ export function CloudSyncContextProvider({
   const [showCloudSyncFilesModal, setShowCloudSyncFilesModal] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [freezingArtifact, setFreezingArtifact] = useState(false);
+  const [storageConfig, setStorageConfig] = useState<CloudStorageConfig | null>(
+    null
+  );
 
   const { showSuccessToast, showErrorToast } = useToast();
+
+  // Load storage config on mount
+  useEffect(() => {
+    window.electron.getCloudStorageConfig().then((config) => {
+      setStorageConfig(config);
+    });
+  }, []);
+
+  const isSelfHosted =
+    storageConfig?.storageType === "self-hosted" &&
+    storageConfig.selfHostedPath !== null;
 
   const downloadGameArtifact = useCallback(
     async (gameArtifactId: string) => {
@@ -100,6 +119,13 @@ export function CloudSyncContextProvider({
   const getGameArtifacts = useCallback(async () => {
     if (shop === "custom") {
       setArtifacts([]);
+      return;
+    }
+
+    // If self-hosted, use the local IPC that routes to the provider
+    if (isSelfHosted) {
+      const results = await window.electron.getGameArtifacts(objectId, shop);
+      setArtifacts(results);
       return;
     }
 
@@ -116,7 +142,7 @@ export function CloudSyncContextProvider({
         return [];
       });
     setArtifacts(results);
-  }, [objectId, shop]);
+  }, [objectId, shop, isSelfHosted]);
 
   const getGameBackupPreview = useCallback(async () => {
     setLoadingPreview(true);
@@ -153,6 +179,8 @@ export function CloudSyncContextProvider({
     async (gameArtifactId: string, freeze: boolean) => {
       setFreezingArtifact(true);
       try {
+        // For self-hosted, we could use a local IPC call instead
+        // For now, the API call will work for both if properly routed
         const endpoint = freeze ? "freeze" : "unfreeze";
         await window.electron.hydraApi.put(
           `/profile/games/artifacts/${gameArtifactId}/${endpoint}`

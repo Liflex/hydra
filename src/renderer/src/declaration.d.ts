@@ -33,6 +33,7 @@ import type {
   DiskUsage,
   DownloadSource,
   LocalNotification,
+  CloudStorageConfig,
 } from "@types";
 import type { AxiosProgressEvent } from "axios";
 
@@ -299,6 +300,26 @@ declare global {
       shop: GameShop,
       cb: (progress: AxiosProgressEvent) => void
     ) => () => Electron.IpcRenderer;
+
+    /* Cloud Storage Configuration */
+    getCloudStorageConfig: () => Promise<CloudStorageConfig>;
+    setCloudStorageConfig: (config: {
+      storageType: "hydra-cloud" | "self-hosted";
+      selfHostedPath?: string;
+    }) => Promise<{ success: boolean; error?: string }>;
+    selectSelfHostedFolder: () => Promise<{
+      canceled: boolean;
+      filePaths: string[];
+    }>;
+    validateStoragePath: (path: string) => Promise<{
+      valid: boolean;
+      error?:
+        | "NOT_DIRECTORY"
+        | "NOT_ABSOLUTE"
+        | "PERMISSION_DENIED"
+        | "NOT_FOUND";
+      canCreate?: boolean;
+    }>;
 
     /* Misc */
     openExternal: (src: string) => Promise<void>;

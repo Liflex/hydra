@@ -1,40 +1,57 @@
 <div align="center">
 
-[<img src="https://raw.githubusercontent.com/hydralauncher/hydra/refs/heads/main/resources/icon.png" width="144"/>](https://help.hydralauncher.gg)
+[<img src="https://raw.githubusercontent.com/hydralauncher/hydra/refs/heads/main/resources/icon.png" width="144"/>](https://github.com/hydralauncher/hydra)
 
   <h1 align="center">Hydra Launcher</h1>
 
   <p align="center">
-    <strong>Hydra Launcher is an open-source gaming platform created to be the single tool that you need in order to manage your gaming library. Hydra is written in Node.js (Electron, React, Typescript) and Python.</strong>
+    <strong>Fork of <a href="https://github.com/hydralauncher/hydra">Hydra Launcher</a> with Self-Hosted Cloud Saves</strong>
   </p>
 
-[![build](https://img.shields.io/github/actions/workflow/status/hydralauncher/hydra/build.yml)](https://github.com/hydralauncher/hydra/actions)
 [![release](https://img.shields.io/github/package-json/v/hydralauncher/hydra)](https://github.com/hydralauncher/hydra/releases)
-[![chocolatey](https://img.shields.io/chocolatey/v/hydralauncher.svg)](https://community.chocolatey.org/packages/hydralauncher)
-
-![Hydra Launcher Home Page](./docs/screenshot.png)
 
 </div>
 
-## Features
+---
 
-- Add games that you own to your library
-- Have a nice profile that shows what you are playing to your friends
-- Save your game progress in the cloud with Hydra Cloud
-- Unlock achievements
-- Navigate through a rich catalogue with a powerful suggestion algorithm
-- Discover new games that you haven't played before
+## What makes this fork different?
 
-## Build from source and contributing
+### Self-Hosted Cloud Saves
 
-Please, refer to our Documentation pages: [docs.hydralauncher.gg](https://docs.hydralauncher.gg/getting-started)
+**The original Hydra Launcher requires a paid Hydra Cloud subscription for cloud save sync.** This fork removes that limitation by allowing you to use **any folder** as your cloud storage.
 
-## Contributors
+**Why this matters:**
+- **No subscription needed** - Use your existing cloud storage (Dropbox, Google Drive, OneDrive, Nextcloud, NAS, Syncthing, etc.)
+- **Full data ownership** - Your saves are stored in a folder you control
+- **Multi-device sync** - Share the folder across devices and your saves sync automatically
+- **Seamless switching** - Can still use Hydra Cloud if you want
 
-<a href="https://github.com/hydralauncher/hydra/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=hydralauncher/hydra" />
-</a>
+**How it works:**
+1. Go to **Settings > Account**
+2. Select **Self-Hosted** under Cloud Storage
+3. Choose any folder (e.g., your Dropbox/GameSaves folder)
+4. Game saves are now stored as `.tar` files in `<folder>/artifacts/<shop>/<game-id>/`
+
+Each game has a `manifest.json` tracking all backups, making it easy for other Hydra instances to discover and restore saves.
+
+---
+
+## Build
+
+**Prerequisites:**
+- Node.js 18+
+- Yarn
+- Visual Studio Build Tools (Windows) - for native module compilation
+
+```bash
+yarn install
+npm run build:win    # Windows
+npm run build:mac    # macOS
+npm run build:linux  # Linux
+```
+
+---
 
 ## License
 
-Hydra is licensed under the [MIT License](LICENSE).
+MIT License - Same as upstream Hydra Launcher.

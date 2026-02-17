@@ -6,6 +6,7 @@ import axios from "axios";
 import { ProcessPayload } from "./download/types";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import { CloudSync } from "./cloud-sync";
+import { CloudStorageProviderFactory } from "./cloud-storage-factory";
 import { logger } from "./logger";
 import path from "path";
 import { AchievementWatcherManager } from "./achievements/achievement-watcher-manager";
@@ -114,45 +115,50 @@ const findGamePathByProcess = async (
 };
 
 const getSystemProcessMap = async () => {
-  const processes =
-    (await PythonRPC.rpc.get<ProcessPayload[] | null>("/process-list")).data ||
-    [];
+  try {
+    const processes =
+      (await PythonRPC.rpc.get<ProcessPayload[] | null>("/process-list")).data ||
+      [];
 
-  const processMap = new Map<string, Set<string>>();
-  const winePrefixMap = new Map<string, string>();
+    const processMap = new Map<string, Set<string>>();
+    const winePrefixMap = new Map<string, string>();
 
-  processes.forEach((process) => {
-    const key = process.name?.toLowerCase();
-    const value =
-      platform === "win32"
-        ? process.exe
-        : path.join(process.cwd ?? "", process.name ?? "");
+    processes.forEach((process) => {
+      const key = process.name?.toLowerCase();
+      const value =
+        platform === "win32"
+          ? process.exe
+          : path.join(process.cwd ?? "", process.name ?? "");
 
-    if (!key || !value) return;
+      if (!key || !value) return;
 
-    const STEAM_COMPAT_DATA_PATH = process.environ?.STEAM_COMPAT_DATA_PATH;
-    if (STEAM_COMPAT_DATA_PATH) {
-      winePrefixMap.set(value, STEAM_COMPAT_DATA_PATH);
-    }
+      const STEAM_COMPAT_DATA_PATH = process.environ?.STEAM_COMPAT_DATA_PATH;
+      if (STEAM_COMPAT_DATA_PATH) {
+        winePrefixMap.set(value, STEAM_COMPAT_DATA_PATH);
+      }
 
-    const currentSet = processMap.get(key) ?? new Set();
-    processMap.set(key, currentSet.add(value));
-  });
+      const currentSet = processMap.get(key) ?? new Set();
+      processMap.set(key, currentSet.add(value));
+    });
 
-  return { processMap, winePrefixMap };
+    return { processMap, winePrefixMap };
+  } catch (error) {
+    return { processMap: new Map(), winePrefixMap: new Map() };
+  }
 };
 
 export const watchProcesses = async () => {
-  const games = await gamesSublevel
-    .values()
-    .all()
-    .then((results) => {
-      return results.filter((game) => game.isDeleted === false);
-    });
+  try {
+    const games = await gamesSublevel
+      .values()
+      .all()
+      .then((results) => {
+        return results.filter((game) => game.isDeleted === false);
+      });
 
-  if (!games.length) return;
+    if (!games.length) return;
 
-  const { processMap, winePrefixMap } = await getSystemProcessMap();
+    const { processMap, winePrefixMap } = await getSystemProcessMap();
 
   for (const game of games) {
     const executablePath = game.executablePath;
@@ -192,6 +198,9 @@ export const watchProcesses = async () => {
     });
 
     WindowManager.mainWindow.webContents.send("on-games-running", gamesRunning);
+  }
+  } catch (error) {
+    logger.error("Error in watchProcesses", error);
   }
 };
 
@@ -238,17 +247,13 @@ function onOpenGame(game: Game) {
         });
       })
       .catch(() => {});
-
-    if (game.automaticCloudSync) {
-      CloudSync.uploadSaveGame(
-        game.objectId,
-        game.shop,
-        null,
-        CloudSync.getBackupLabel(true)
-      );
-    }
   } else {
     createGame({ ...game, lastTimePlayed: new Date() }).catch(() => {});
+  }
+
+  // Handle automatic cloud sync for both Hydra Cloud and Self-Hosted
+  if (game.automaticCloudSync) {
+    uploadSaveGameAutomatic(game);
   }
 }
 
@@ -325,16 +330,12 @@ const onCloseGame = (game: Game) => {
 
   if (game.shop === "custom") return;
 
-  if (game.remoteId) {
-    if (game.automaticCloudSync) {
-      CloudSync.uploadSaveGame(
-        game.objectId,
-        game.shop,
-        null,
-        CloudSync.getBackupLabel(true)
-      );
-    }
+  // Handle automatic cloud sync for both Hydra Cloud and Self-Hosted
+  if (game.automaticCloudSync) {
+    uploadSaveGameAutomatic(game);
+  }
 
+  if (game.remoteId) {
     const deltaToSync =
       now -
       gamePlaytime.lastSyncTick +
@@ -355,6 +356,38 @@ const onCloseGame = (game: Game) => {
       });
   } else {
     return createGame(game).catch(() => {});
+  }
+};
+
+/**
+ * Upload save game automatically - supports both Hydra Cloud and Self-Hosted
+ */
+const uploadSaveGameAutomatic = async (game: Game) => {
+  try {
+    const isSelfHosted = await CloudStorageProviderFactory.isSelfHosted();
+
+    if (isSelfHosted) {
+      // Self-hosted doesn't require subscription or remoteId
+      const provider = await CloudStorageProviderFactory.getProvider();
+      await provider.uploadArtifact({
+        objectId: game.objectId,
+        shop: game.shop,
+        downloadOptionTitle: null,
+        winePrefixPath: game.winePrefixPath,
+      });
+    } else {
+      // Hydra Cloud requires subscription
+      CloudSync.uploadSaveGame(
+        game.objectId,
+        game.shop,
+        null,
+        CloudSync.getBackupLabel(true)
+      ).catch((err) => {
+        logger.error("Failed to auto-upload to Hydra Cloud", err);
+      });
+    }
+  } catch (err) {
+    logger.error("Failed to auto-upload save game", err);
   }
 };
 

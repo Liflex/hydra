@@ -165,21 +165,41 @@ export class PythonRPC {
 
       this.pythonProcess = childProcess;
     } else {
-      const scriptPath = path.join(
-        __dirname,
-        "..",
-        "..",
-        "python_rpc",
-        "main.py"
+      // In dev mode, use the pre-compiled binary from dist folder
+      const binaryName = binaryNameByPlatform[process.platform]!;
+      const projectRoot = path.join(__dirname, "..", "..");
+      const binaryPath = path.join(
+        projectRoot,
+        "dist",
+        "win-unpacked",
+        "resources",
+        "hydra-python-rpc",
+        binaryName
       );
 
-      const childProcess = cp.spawn("python", [scriptPath, ...commonArgs], {
-        stdio: ["inherit", "inherit"],
-      });
+      if (fs.existsSync(binaryPath)) {
+        const childProcess = cp.spawn(binaryPath, commonArgs, {
+          windowsHide: true,
+          stdio: ["inherit", "inherit"],
+        });
 
-      this.logStderr(childProcess.stderr);
+        this.logStderr(childProcess.stderr);
+        this.pythonProcess = childProcess;
+      } else {
+        // Fallback to Python script if binary not found
+        const scriptPath = path.join(
+          projectRoot,
+          "python_rpc",
+          "main.py"
+        );
 
-      this.pythonProcess = childProcess;
+        const childProcess = cp.spawn("python", [scriptPath, ...commonArgs], {
+          stdio: ["inherit", "inherit"],
+        });
+
+        this.logStderr(childProcess.stderr);
+        this.pythonProcess = childProcess;
+      }
     }
 
     this.rpc.defaults.headers.common["x-hydra-rpc-password"] = rpcPassword;
