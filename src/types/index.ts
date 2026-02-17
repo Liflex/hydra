@@ -321,6 +321,69 @@ export interface GameArtifact {
   isFrozen: boolean;
 }
 
+/* Self-Hosted Cloud Saves Types */
+export type StorageType = "hydra-cloud" | "self-hosted";
+
+export interface CloudStorageConfig {
+  storageType: StorageType;
+  selfHostedPath: string | null;
+}
+
+export interface GameArtifactManifest {
+  shop: GameShop;
+  objectId: string;
+  artifacts: ArtifactEntry[];
+  version: 1;
+}
+
+export interface ArtifactEntry {
+  id: string;
+  tarFile: string;
+  createdAt: string;
+  hostname: string;
+  platform: NodeJS.Platform;
+  size: number;
+  label: string | null;
+  frozen: boolean;
+  winePrefixPath: string | null;
+  homeDir: string | null;
+  downloadOptionTitle: string | null;
+}
+
+/* Cloud Storage Provider Parameter Types */
+export interface UploadArtifactParams {
+  objectId: string;
+  shop: GameShop;
+  downloadOptionTitle: string | null;
+  label?: string;
+  winePrefixPath?: string | null;
+}
+
+export interface DownloadArtifactParams {
+  objectId: string;
+  shop: GameShop;
+  artifactId: string;
+  winePrefixPath?: string | null;
+}
+
+export interface ListArtifactsParams {
+  objectId: string;
+  shop: GameShop;
+}
+
+export interface DeleteArtifactParams {
+  objectId: string;
+  shop: GameShop;
+  artifactId: string;
+}
+
+export interface ToggleFreezeParams {
+  objectId: string;
+  shop: GameShop;
+  artifactId: string;
+  freeze: boolean;
+}
+
 export type NotificationType =
   | "FRIEND_REQUEST_RECEIVED"
   | "FRIEND_REQUEST_ACCEPTED"

@@ -382,6 +382,16 @@ contextBridge.exposeInMainWorld("electron", {
       );
   },
 
+  /* Cloud Storage Configuration */
+  getCloudStorageConfig: () => ipcRenderer.invoke("getCloudStorageConfig"),
+  setCloudStorageConfig: (config: {
+    storageType: "hydra-cloud" | "self-hosted";
+    selfHostedPath?: string;
+  }) => ipcRenderer.invoke("setCloudStorageConfig", config),
+  selectSelfHostedFolder: () => ipcRenderer.invoke("selectSelfHostedFolder"),
+  validateStoragePath: (path: string) =>
+    ipcRenderer.invoke("validateStoragePath", { path }),
+
   /* Misc */
   ping: () => ipcRenderer.invoke("ping"),
   getVersion: () => ipcRenderer.invoke("getVersion"),

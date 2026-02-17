@@ -8,9 +8,11 @@ import {
   KeyIcon,
   MailIcon,
   XCircleFillIcon,
+  FileDirectoryIcon,
 } from "@primer/octicons-react";
 import { settingsContext } from "@renderer/context";
 import { AuthPage } from "@shared";
+import type { CloudStorageConfig } from "@types";
 import "./settings-account.scss";
 
 interface FormValues {
@@ -21,8 +23,11 @@ export function SettingsAccount() {
   const { t } = useTranslation("settings");
 
   const [isUnblocking, setIsUnblocking] = useState(false);
+  const [cloudStorageConfig, setCloudStorageConfig] =
+    useState<CloudStorageConfig | null>(null);
+  const [isChangingStorageFolder, setIsChangingStorageFolder] = useState(false);
 
-  const { showSuccessToast } = useToast();
+  const { showSuccessToast, showErrorToast } = useToast();
 
   const { blockedUsers, fetchBlockedUsers } = useContext(settingsContext);
 
@@ -65,6 +70,13 @@ export function SettingsAccount() {
     };
   }, [fetchUserDetails, updateUserDetails, t, showSuccessToast]);
 
+  // Load cloud storage config on mount
+  useEffect(() => {
+    window.electron.getCloudStorageConfig().then((config) => {
+      setCloudStorageConfig(config);
+    });
+  }, []);
+
   const visibilityOptions = [
     { value: "PUBLIC", label: t("public") },
     { value: "FRIENDS", label: t("friends_only") },
@@ -90,6 +102,86 @@ export function SettingsAccount() {
         });
     },
     [unblockUser, fetchBlockedUsers, t, showSuccessToast]
+  );
+
+  const handleSelectFolder = useCallback(async () => {
+    setIsChangingStorageFolder(true);
+
+    try {
+      const result = await window.electron.selectSelfHostedFolder();
+
+      if (!result.canceled && result.filePaths.length > 0) {
+        const selectedPath = result.filePaths[0];
+
+        // Validate the path
+        const validation =
+          await window.electron.validateStoragePath(selectedPath);
+
+        if (validation.valid) {
+          // Save the config with the new path
+          const configResult = await window.electron.setCloudStorageConfig({
+            storageType: "self-hosted",
+            selfHostedPath: selectedPath,
+          });
+
+          if (configResult.success) {
+            setCloudStorageConfig({
+              storageType: "self-hosted",
+              selfHostedPath: selectedPath,
+            });
+            showSuccessToast(t("changes_saved"));
+          } else {
+            showErrorToast(
+              t(`storage_path_${configResult.error?.toLowerCase()}`) ||
+                configResult.error ||
+                t("storage_path_unknown_error")
+            );
+          }
+        } else {
+          showErrorToast(
+            t(`storage_path_${validation.error?.toLowerCase()}`) ||
+              t("storage_path_validation_error")
+          );
+        }
+      }
+    } catch (error) {
+      showErrorToast(t("storage_path_unknown_error"));
+    } finally {
+      setIsChangingStorageFolder(false);
+    }
+  }, [showSuccessToast, showErrorToast, t]);
+
+  const handleStorageTypeChange = useCallback(
+    async (storageType: "hydra-cloud" | "self-hosted") => {
+      if (
+        storageType === "self-hosted" &&
+        !cloudStorageConfig?.selfHostedPath
+      ) {
+        // User needs to select a folder first - open dialog
+        await handleSelectFolder();
+        return;
+      }
+
+      const result = await window.electron.setCloudStorageConfig({
+        storageType,
+        selfHostedPath: cloudStorageConfig?.selfHostedPath ?? undefined,
+      });
+
+      if (result.success) {
+        setCloudStorageConfig((prev) => ({
+          storageType,
+          selfHostedPath: prev?.selfHostedPath ?? null,
+        }));
+        showSuccessToast(t("changes_saved"));
+      } else {
+        showErrorToast(
+          t(`storage_path_${result.error?.toLowerCase()}`) ||
+            result.error ||
+            t("storage_path_unknown_error")
+        );
+      }
+    },
+    [cloudStorageConfig, showSuccessToast, showErrorToast, t, handleSelectFolder]
   );
 
   const getHydraCloudSectionContent = () => {
@@ -174,6 +266,66 @@ export function SettingsAccount() {
           );
         }}
       />
+
+      <section className="settings-account__section">
+        <h3>{t("cloud_storage")}</h3>
+        <small>{t("cloud_storage_description")}</small>
+
+        <div className="settings-account__storage-options">
+          <label className="settings-account__radio-label">
+            <input
+              type="radio"
+              name="storageType"
+              value="hydra-cloud"
+              checked={cloudStorageConfig?.storageType === "hydra-cloud"}
+              onChange={() => handleStorageTypeChange("hydra-cloud")}
+            />
+            <span>{t("storage_type_hydra_cloud")}</span>
+          </label>
+
+          <label className="settings-account__radio-label">
+            <input
+              type="radio"
+              name="storageType"
+              value="self-hosted"
+              checked={cloudStorageConfig?.storageType === "self-hosted"}
+              onChange={() => handleStorageTypeChange("self-hosted")}
+            />
+            <span>{t("storage_type_self_hosted")}</span>
+          </label>
+        </div>
+
+        {cloudStorageConfig?.storageType === "self-hosted" && (
+          <div className="settings-account__folder-path">
+            {cloudStorageConfig.selfHostedPath ? (
+              <>
+                <small>
+                  {t("current_storage_folder", {
+                    path: cloudStorageConfig.selfHostedPath,
+                  })}
+                </small>
+                <Button
+                  theme="outline"
+                  onClick={handleSelectFolder}
+                  disabled={isChangingStorageFolder}
+                >
+                  <FileDirectoryIcon />
+                  {t("change_storage_folder")}
+                </Button>
+              </>
+            ) : (
+              <Button
+                theme="outline"
+                onClick={handleSelectFolder}
+                disabled={isChangingStorageFolder}
+              >
+                <FileDirectoryIcon />
+                {t("select_storage_folder")}
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
 
       <section className="settings-account__section">
         <h4>{t("current_email")}</h4>

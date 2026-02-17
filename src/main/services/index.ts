@@ -22,3 +22,6 @@ export * from "./decky-plugin";
 export * from "./user";
 export * from "./download-sources-checker";
 export * from "./notifications/local-notifications";
+export * from "./storage-errors";
+export * from "./self-hosted-provider";
+export * from "./cloud-storage-factory";

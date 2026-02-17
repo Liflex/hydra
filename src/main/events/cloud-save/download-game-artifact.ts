@@ -1,4 +1,10 @@
-import { CloudSync, HydraApi, logger, WindowManager } from "@main/services";
+import {
+  CloudSync,
+  HydraApi,
+  logger,
+  WindowManager,
+  CloudStorageProviderFactory,
+} from "@main/services";
 import fs from "node:fs";
 import * as tar from "tar";
 import { registerEvent } from "../register-event";
@@ -96,6 +102,34 @@ const downloadGameArtifact = async (
   shop: GameShop,
   gameArtifactId: string
 ) => {
+  // Check if using self-hosted storage
+  const isSelfHosted = await CloudStorageProviderFactory.isSelfHosted();
+
+  if (isSelfHosted) {
+    try {
+      const game = await gamesSublevel.get(levelKeys.game(shop, objectId));
+      const provider = await CloudStorageProviderFactory.getProvider();
+
+      await provider.downloadArtifact({
+        objectId,
+        shop,
+        artifactId: gameArtifactId,
+        winePrefixPath: game?.winePrefixPath,
+      });
+    } catch (err) {
+      logger.error(
+        "Failed to download game artifact from self-hosted storage",
+        err
+      );
+      WindowManager.mainWindow?.webContents.send(
+        `on-backup-download-complete-${objectId}-${shop}`,
+        false
+      );
+    }
+    return;
+  }
+
+  // Existing Hydra Cloud download logic
   try {
     const game = await gamesSublevel.get(levelKeys.game(shop, objectId));
 

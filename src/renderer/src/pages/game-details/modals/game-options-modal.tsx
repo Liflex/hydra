@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, CheckboxField, Modal, TextField } from "@renderer/components";
-import type { Game, LibraryGame, ShortcutLocation } from "@types";
+import type { CloudStorageConfig, Game, LibraryGame, ShortcutLocation } from "@types";
 import { gameDetailsContext } from "@renderer/context";
 import { DeleteGameModal } from "@renderer/pages/downloads/delete-game-modal";
 import { useDownload, useToast, useUserDetails } from "@renderer/hooks";
@@ -56,6 +56,8 @@ export function GameOptionsModal({
   const [creatingSteamShortcut, setCreatingSteamShortcut] = useState(false);
   const [saveFolderPath, setSaveFolderPath] = useState<string | null>(null);
   const [loadingSaveFolder, setLoadingSaveFolder] = useState(false);
+  const [cloudStorageConfig, setCloudStorageConfig] =
+    useState<CloudStorageConfig | null>(null);
 
   const {
     removeGameInstaller,
@@ -92,6 +94,13 @@ export function GameOptionsModal({
         .finally(() => setLoadingSaveFolder(false));
     }
   }, [visible, game.shop, game.objectId]);
+
+  // Load cloud storage config
+  useEffect(() => {
+    if (visible && game.shop !== "custom") {
+      window.electron.getCloudStorageConfig().then(setCloudStorageConfig);
+    }
+  }, [visible, game.shop]);
 
   const debounceUpdateLaunchOptions = useRef(
     debounce(async (value: string) => {
@@ -422,12 +431,18 @@ export function GameOptionsModal({
                 <div className="game-options-modal__cloud-sync-label">
                   {t("enable_automatic_cloud_sync")}
                   <span className="game-options-modal__cloud-sync-hydra-cloud">
-                    Hydra Cloud
+                    {cloudStorageConfig?.storageType === "self-hosted"
+                      ? t("self_hosted")
+                      : "Hydra Cloud"}
                   </span>
                 </div>
               }
               checked={automaticCloudSync}
-              disabled={!hasActiveSubscription || !game.executablePath}
+              disabled={
+                !game.executablePath ||
+                (cloudStorageConfig?.storageType !== "self-hosted" &&
+                  !hasActiveSubscription)
+              }
               onChange={handleToggleAutomaticCloudSync}
             />
           )}

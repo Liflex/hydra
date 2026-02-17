@@ -17,6 +17,9 @@ import { cloudSyncContext, gameDetailsContext } from "@renderer/context";
 import cloudIconAnimated from "@renderer/assets/icons/cloud-animated.gif";
 import { useUserDetails, useLibrary } from "@renderer/hooks";
 import { useSubscription } from "@renderer/hooks/use-subscription";
+import type { CloudStorageConfig, Game } from "@types";
+import { levelDBService } from "@renderer/services/leveldb.service";
+import { getGameKey } from "@renderer/helpers";
 import "./game-details.scss";
 import "./hero.scss";
 
@@ -100,6 +103,9 @@ export function GameDetailsContent() {
   const [showEditGameModal, setShowEditGameModal] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [hasUserReviewed, setHasUserReviewed] = useState(false);
+  const [cloudStorageConfig, setCloudStorageConfig] =
+    useState<CloudStorageConfig | null>(null);
+  const [isTogglingCloudSync, setIsTogglingCloudSync] = useState(false);
 
   // Check if the current game is in the user's library
   const isGameInLibrary = useMemo(() => {
@@ -113,12 +119,44 @@ export function GameDetailsContent() {
     setBackdropOpacity(1);
   }, [objectId]);
 
-  const handleCloudSaveButtonClick = () => {
+  // Load cloud storage config
+  useEffect(() => {
+    if (game?.shop !== "custom") {
+      window.electron.getCloudStorageConfig().then(setCloudStorageConfig);
+    }
+  }, [game?.shop]);
+
+  const handleCloudSaveButtonClick = async () => {
     if (!userDetails) {
       window.electron.openAuthWindow(AuthPage.SignIn);
       return;
     }
 
+    // For self-hosted: toggle automatic cloud sync
+    if (cloudStorageConfig?.storageType === "self-hosted") {
+      if (!game || game.shop === "custom") return;
+
+      setIsTogglingCloudSync(true);
+      try {
+        const gameKey = getGameKey(game.shop, game.objectId);
+        const gameData = (await levelDBService.get(
+          gameKey,
+          "games"
+        )) as Game | null;
+
+        if (gameData) {
+          const newAutoSync = !gameData.automaticCloudSync;
+          const updated = { ...gameData, automaticCloudSync: newAutoSync };
+          await levelDBService.put(gameKey, updated, "games");
+          updateGame();
+        }
+      } finally {
+        setIsTogglingCloudSync(false);
+      }
+      return;
+    }
+
+    // For Hydra Cloud: show subscription modal or cloud sync modal
     if (!hasActiveSubscription) {
       showHydraCloudModal("backup");
       return;
@@ -193,8 +231,21 @@ export function GameDetailsContent() {
                 {game?.shop !== "custom" && (
                   <button
                     type="button"
-                    className="game-details__cloud-sync-button"
+                    className={`game-details__cloud-sync-button ${
+                      cloudStorageConfig?.storageType === "self-hosted" &&
+                      game?.automaticCloudSync
+                        ? "game-details__cloud-sync-button--active"
+                        : ""
+                    }`}
                     onClick={handleCloudSaveButtonClick}
+                    disabled={isTogglingCloudSync}
+                    title={
+                      cloudStorageConfig?.storageType === "self-hosted"
+                        ? game?.automaticCloudSync
+                          ? t("cloud_sync_enabled_click_to_disable")
+                          : t("cloud_sync_disabled_click_to_enable")
+                        : t("cloud_save")
+                    }
                   >
                     <div className="game-details__cloud-icon-container">
                       <img
