@@ -25,4 +25,13 @@ describe("release environment", () => {
 
     assert.deepEqual(missingRequiredReleaseEnvironment(environment), []);
   });
+
+  it("does not require a remote renderer host for a fork release", () => {
+    assert.equal(
+      (requiredReleaseEnvironmentKeys as readonly string[]).includes(
+        "MAIN_VITE_LAUNCHER_SUBDOMAIN"
+      ),
+      false
+    );
+  });
 });
