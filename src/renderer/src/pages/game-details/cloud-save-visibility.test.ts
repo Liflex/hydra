@@ -41,6 +41,19 @@ describe("cloud save visibility", () => {
     });
   });
 
+  it("makes Local folder saves the active flow for every game while preserving the old cloud UI", () => {
+    for (const shop of ["steam", "launchbox", "custom"] as const) {
+      assert.deepEqual(getCloudSaveVisibility(shop, "local-folder"), {
+        hero: "v2",
+        settings: {
+          showV2: true,
+          showLegacy: false,
+          legacyPurpose: "archive",
+        },
+      });
+    }
+  });
+
   it("shows active legacy settings without requiring existing artifacts", () => {
     const settings = getCloudSaveVisibility("launchbox").settings;
 

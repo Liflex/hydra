@@ -6,6 +6,7 @@ import type { CloudSaveSyncProgressPayload } from "@types";
 import { CloudSaveStatusIcon } from "./cloud-save-status-icon";
 import {
   getCloudSavePresentation,
+  getCloudSaveStorageCopy,
   getCloudSaveStoragePresentationKey,
 } from "./cloud-save-presentation";
 import { useCloudSaveV2 } from "./cloud-save-v2-context";
@@ -56,6 +57,9 @@ export function CloudSaveWidget() {
   const storageLabelKey = getCloudSaveStoragePresentationKey(
     storageConfig?.kind ?? null
   );
+  const storageCopy = getCloudSaveStorageCopy(
+    storageConfig?.kind ?? "hydra-cloud"
+  );
 
   return (
     <div className="cloud-save-v2__widget">
@@ -63,11 +67,18 @@ export function CloudSaveWidget() {
         type="button"
         className={`game-details__cloud-sync-button cloud-save-v2__trigger cloud-save-v2__trigger--${presentation.tone}`}
         onClick={openManager}
-        title={t("cloud_save")}
+        title={t(storageCopy.widgetLabelKey)}
       >
-        <CloudSaveStatusIcon icon={presentation.icon} />
+        <CloudSaveStatusIcon
+          icon={presentation.icon}
+          isLocalStorage={storageCopy.isLocal}
+        />
         <span className="cloud-save-v2__trigger-copy">
-          <span>{t(presentation.labelKey)}</span>
+          <span>
+            {storageCopy.isLocal && presentation.labelKey === "cloud_save"
+              ? t(storageCopy.widgetLabelKey)
+              : t(presentation.labelKey)}
+          </span>
           <small>{t(storageLabelKey)}</small>
         </span>
         {showSyncProgress && (

@@ -16,7 +16,7 @@ import { GallerySlider } from "./gallery-slider/gallery-slider";
 import { Sidebar } from "./sidebar/sidebar";
 import { GameReviews } from "./game-reviews";
 import { GameLogo } from "./game-logo";
-import { CloudSaveWidget } from "./cloud-save-v2";
+import { CloudSaveWidget, useCloudSaveV2 } from "./cloud-save-v2";
 import { getCloudSaveVisibility } from "./cloud-save-visibility";
 
 import { AuthPage } from "@shared";
@@ -89,7 +89,13 @@ export function GameDetailsContent() {
   const { library } = useLibrary();
 
   const { getGameArtifacts } = useContext(cloudSyncContext);
-  const cloudSaveVisibility = game ? getCloudSaveVisibility(game.shop) : null;
+  const { storageConfig } = useCloudSaveV2();
+  const cloudSaveVisibility = game
+    ? getCloudSaveVisibility(
+        game.shop,
+        storageConfig?.kind ?? "hydra-cloud"
+      )
+    : null;
 
   const aboutTheGame = useMemo(() => {
     const aboutTheGame = shopDetails?.about_the_game;

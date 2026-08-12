@@ -16,7 +16,7 @@ type CloudSavePanelAction =
     }
   | {
       kind: "verify";
-      labelKey: "cloud_save_v2_check_again";
+      labelKey: string;
       icon: "refresh";
     }
   | { kind: "conflict" }

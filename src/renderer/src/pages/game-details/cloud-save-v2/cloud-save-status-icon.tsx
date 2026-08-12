@@ -7,6 +7,7 @@ import {
   CloudSlashIcon,
   CloudWarningIcon,
   CloudXIcon,
+  FolderIcon,
 } from "@phosphor-icons/react";
 
 import type { CloudSavePresentationIcon } from "./cloud-save-presentation";
@@ -14,11 +15,13 @@ import type { CloudSavePresentationIcon } from "./cloud-save-presentation";
 interface CloudSaveStatusIconProps {
   icon: CloudSavePresentationIcon;
   size?: number;
+  isLocalStorage?: boolean;
 }
 
 export function CloudSaveStatusIcon({
   icon,
   size = 22,
+  isLocalStorage = false,
 }: Readonly<CloudSaveStatusIconProps>) {
   switch (icon) {
     case "cloud-slash":
@@ -37,6 +40,7 @@ export function CloudSaveStatusIcon({
       return <CloudWarningIcon size={size} weight="fill" />;
     case "cloud":
     default:
+      if (isLocalStorage) return <FolderIcon size={size} weight="fill" />;
       return <CloudIcon size={size} weight="fill" />;
   }
 }

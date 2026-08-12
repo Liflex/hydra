@@ -261,6 +261,7 @@ interface GeneralSettingsSectionProps {
   onAddTrackingExecutable?: () => Promise<void> | void;
   onRemoveTrackingExecutable?: (index: number) => Promise<void> | void;
   onOpenSaveFolder: () => Promise<void>;
+  onSelectSaveFolderFallback?: () => void;
   onCreateShortcut: (location: ShortcutLocation) => Promise<void>;
   onCreateSteamShortcut: () => void;
   onDeleteSteamShortcut: () => Promise<void>;
@@ -332,6 +333,7 @@ export function GeneralSettingsSection({
   onAddTrackingExecutable = () => {},
   onRemoveTrackingExecutable = () => {},
   onOpenSaveFolder,
+  onSelectSaveFolderFallback,
   onCreateShortcut,
   onCreateSteamShortcut,
   onDeleteSteamShortcut,
@@ -540,19 +542,28 @@ export function GeneralSettingsSection({
                   {t("open_folder")}
                 </Button>
               )}
-              {game.shop !== "custom" &&
+              {(game.shop !== "custom" || onSelectSaveFolderFallback) &&
                 window.electron.platform === "win32" && (
                   <Button
                     type="button"
                     theme="outline"
-                    onClick={onOpenSaveFolder}
-                    disabled={loadingSaveFolder || !saveFolderPath}
+                    onClick={
+                      saveFolderPath
+                        ? onOpenSaveFolder
+                        : onSelectSaveFolderFallback
+                    }
+                    disabled={
+                      loadingSaveFolder ||
+                      (!saveFolderPath && !onSelectSaveFolderFallback)
+                    }
                   >
                     <HardDrive size={14} />
                     {loadingSaveFolder
                       ? t("searching_save_folder")
                       : saveFolderPath
                         ? t("open_save_folder")
+                        : onSelectSaveFolderFallback
+                          ? t("local_save_v2_select_game_folder")
                         : t("no_save_folder_found")}
                   </Button>
                 )}

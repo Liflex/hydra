@@ -239,7 +239,8 @@ export function GameOptionsModal({
     cancelDownload,
   } = useDownload();
   const { userDetails, hasActiveSubscription } = useUserDetails();
-  const { storageConfig } = useCloudSaveV2();
+  const { storageConfig, openFileBrowser } = useCloudSaveV2();
+  const isLocalSaveStorage = storageConfig?.kind === "local-folder";
   const { artifacts } = useContext(cloudSyncContext);
   const { showHydraCloudModal } = useSubscription();
   const cloudSaveAccessAction = getCloudSaveAccessAction(
@@ -247,7 +248,10 @@ export function GameOptionsModal({
     Boolean(userDetails),
     hasActiveSubscription
   );
-  const cloudSaveSettings = getCloudSaveVisibility(game.shop).settings;
+  const cloudSaveSettings = getCloudSaveVisibility(
+    game.shop,
+    storageConfig?.kind ?? "hydra-cloud"
+  ).settings;
   const { showV2: showCloudSaveV2Settings, legacyPurpose } = cloudSaveSettings;
   const showLegacyCloudSaveSettings = isLegacyCloudSaveSettingsAvailable(
     cloudSaveSettings,
@@ -869,8 +873,16 @@ export function GameOptionsModal({
         ? [
             {
               id: "hydra_cloud" as const,
-              label: t("settings_category_hydra_cloud"),
-              icon: <CloudIcon size={16} />,
+              label: t(
+                isLocalSaveStorage
+                  ? "local_saves"
+                  : "settings_category_hydra_cloud"
+              ),
+              icon: isLocalSaveStorage ? (
+                <FileDirectoryIcon size={16} />
+              ) : (
+                <CloudIcon size={16} />
+              ),
             },
           ]
         : []),
@@ -914,6 +926,7 @@ export function GameOptionsModal({
     [
       cloudSaveAccessAction,
       isLaunchbox,
+      isLocalSaveStorage,
       legacyPurpose,
       showCloudSaveV2Settings,
       showLegacyCloudSaveSettings,
@@ -1075,6 +1088,9 @@ export function GameOptionsModal({
       onClearExecutablePath: handleClearExecutablePath,
       onOpenGameExecutablePath: handleOpenGameExecutablePath,
       onOpenSaveFolder: handleOpenSaveFolder,
+      onSelectSaveFolderFallback: isLocalSaveStorage
+        ? openFileBrowser
+        : undefined,
       onCreateShortcut: handleCreateShortcut,
       onCreateSteamShortcut: () => setShowSteamShortcutModal(true),
       onDeleteSteamShortcut: handleDeleteSteamShortcut,
@@ -1110,6 +1126,8 @@ export function GameOptionsModal({
       handleClearExecutablePath,
       handleOpenGameExecutablePath,
       handleOpenSaveFolder,
+      isLocalSaveStorage,
+      openFileBrowser,
       handleCreateShortcut,
       handleDeleteSteamShortcut,
       handleChangeGameTitle,

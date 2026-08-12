@@ -58,6 +58,16 @@ fn raw_manifest_path(user_data_path: &Path) -> PathBuf {
     user_data_path.join(RAW_MANIFEST_FILE_NAME)
 }
 
+fn ludusavi_manifest_path(user_data_path: &Path, source_url: &str) -> PathBuf {
+    let filename = source_url
+        .strip_suffix(".yaml")
+        .unwrap_or(source_url)
+        .replace([':', '/'], "_");
+    user_data_path
+        .join("ludusavi")
+        .join(format!("manifest-{filename}.yaml"))
+}
+
 fn index_path(user_data_path: &Path) -> PathBuf {
     user_data_path.join(INDEX_FILE_NAME)
 }
@@ -137,16 +147,37 @@ async fn download_manifest(source_url: &str) -> Result<String> {
         .with_context(|| format!("Failed to read cloud save manifest body from {source_url}"))
 }
 
+async fn refresh_cached_manifest(
+    raw_file: PathBuf,
+    index_file: PathBuf,
+    source_url: String,
+) {
+    let result = async {
+        let raw_yaml = download_manifest(&source_url).await?;
+        let fresh = build_manifest_index(&raw_yaml, &source_url, now_ms())?;
+        write_atomically(&raw_file, raw_yaml.as_bytes()).await?;
+        write_index(&index_file, &fresh).await
+    }
+    .await;
+
+    // The locally cached manifest remains a safe source of save-path metadata
+    // if a background refresh is unavailable. The next application session can
+    // retry without blocking local Cloud Save status or sync.
+    let _ = result;
+}
+
 async fn load_index(user_data_path: &Path, source_url: &str) -> Result<ManifestIndex> {
     let current_time = now_ms();
     let index_file = index_path(user_data_path);
     let raw_file = raw_manifest_path(user_data_path);
-    let disk_index = read_index(&index_file).await;
-    let has_matching_disk_index = disk_index
+    let stored_index = read_index(&index_file).await;
+    let has_matching_disk_index = stored_index
         .as_ref()
         .is_some_and(|index| index.source_url == source_url);
-    let disk_index = disk_index.filter(|index| index.source_url == source_url);
-    let mut fallback = disk_index.clone();
+    let disk_index = stored_index
+        .clone()
+        .filter(|index| index.source_url == source_url);
+    let fallback = disk_index.clone();
 
     if let Some(index) = &disk_index {
         if !is_index_expired(index, current_time) {
@@ -154,23 +185,35 @@ async fn load_index(user_data_path: &Path, source_url: &str) -> Result<ManifestI
         }
     }
 
-    let raw_yaml = if disk_index.is_some() {
-        fs::read_to_string(&raw_file).await.ok()
-    } else {
-        None
+    let cached_manifest = match fs::read_to_string(&raw_file).await {
+        Ok(raw_yaml) if has_matching_disk_index || stored_index.is_none() => {
+            Some((raw_yaml, raw_file.clone()))
+        }
+        _ => fs::read_to_string(ludusavi_manifest_path(user_data_path, source_url))
+            .await
+            .ok()
+            .map(|raw_yaml| (raw_yaml, ludusavi_manifest_path(user_data_path, source_url))),
     };
 
-    if let Some(raw_yaml) = raw_yaml {
-        let fetched_at = raw_manifest_fetched_at(&raw_file)
+    if let Some((raw_yaml, cache_source)) = cached_manifest {
+        let fetched_at = raw_manifest_fetched_at(&cache_source)
             .await
             .unwrap_or(current_time);
         if let Ok(rebuilt) = build_manifest_index(&raw_yaml, source_url, fetched_at) {
-            // A valid rebuilt index remains usable in memory if refreshing disk fails.
-            let _ = write_index(&index_file, &rebuilt).await;
-            if !is_index_expired(&rebuilt, current_time) {
-                return Ok(rebuilt);
+            if cache_source != raw_file {
+                let _ = write_atomically(&raw_file, raw_yaml.as_bytes()).await;
             }
-            fallback = Some(rebuilt);
+            let _ = write_index(&index_file, &rebuilt).await;
+            if is_index_expired(&rebuilt, current_time) {
+                tokio::spawn(refresh_cached_manifest(
+                    raw_file.clone(),
+                    index_file.clone(),
+                    source_url.to_string(),
+                ));
+            }
+            // A valid cache takes precedence over a network refresh. Save-path
+            // metadata must not make a local Cloud Save operation wait online.
+            return Ok(rebuilt);
         }
     }
 
@@ -214,4 +257,44 @@ pub async fn get_manifest_index(
         .or_else(|error| fallback.ok_or(error))?;
     *cached = Some(Arc::clone(&index));
     Ok(index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    const TEST_MANIFEST: &str = r#"
+"123":
+  files:
+    <home>/Saved Games/Test:
+      tags: []
+"#;
+
+    #[tokio::test]
+    async fn adopts_ludusavi_cache_without_an_index_before_attempting_network() {
+        let cache_directory = tempdir().unwrap();
+        let source_url = "http://127.0.0.1:9/manifest.yaml";
+        let legacy_directory = cache_directory.path().join("ludusavi");
+        fs::create_dir_all(&legacy_directory).await.unwrap();
+        fs::write(
+            legacy_directory.join("manifest-http___127.0.0.1_9_manifest.yaml"),
+            TEST_MANIFEST,
+        )
+        .await
+        .unwrap();
+
+        assert!(build_manifest_index(TEST_MANIFEST, source_url, 0).is_ok());
+        assert_eq!(
+            ludusavi_manifest_path(cache_directory.path(), source_url),
+            legacy_directory.join("manifest-http___127.0.0.1_9_manifest.yaml")
+        );
+
+        let index = load_index(cache_directory.path(), source_url).await.unwrap();
+
+        assert!(index.games.contains_key("123"));
+        assert!(fs::metadata(raw_manifest_path(cache_directory.path()))
+            .await
+            .is_ok());
+    }
 }

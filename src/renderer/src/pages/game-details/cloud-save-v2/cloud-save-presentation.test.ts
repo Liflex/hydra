@@ -12,6 +12,7 @@ const {
   getCloudSavePartialDescriptionKey,
   getCloudSavePresentation,
   getCloudSaveStorageLabelKey,
+  getCloudSaveStorageCopy,
   getCloudSaveStoragePresentationKey,
   getCloudSaveManagerAction,
   getCloudSaveSnapshotPanelMode,
@@ -21,6 +22,67 @@ const {
   shouldShowCloudSaveEmptySnapshot,
   shouldSyncCloudSaveOnGamePage,
 } = presentationModule;
+
+describe("cloud save storage copy", () => {
+  it("uses a local-save vocabulary and actions when a local folder is selected", () => {
+    assert.deepEqual(getCloudSaveStorageCopy("local-folder"), {
+      isLocal: true,
+      widgetLabelKey: "local_saves",
+      modalTitleKey: "local_save_v2_modal_title",
+      modalDescriptionKey: "local_save_v2_modal_description",
+      automaticSyncTitleKey: "local_save_v2_toggle_title",
+      automaticSyncDescriptionKey: "local_save_v2_toggle_description",
+      activeSnapshotTitleKey: "local_save_v2_active_snapshot",
+      emptySnapshotTitleKey: "local_save_v2_backups",
+      emptySnapshotStatusKey: "local_save_v2_not_created",
+      emptySnapshotDescriptionKey: "local_save_v2_no_backups_description",
+      openFilesKey: "local_save_v2_view_files",
+      checkKey: "local_save_v2_scan",
+      backupKey: "local_save_v2_backup",
+      restoreKey: "local_save_v2_restore",
+      syncKey: "local_save_v2_sync",
+      keepLocalKey: "local_save_v2_keep_current",
+      keepRemoteKey: "local_save_v2_restore",
+      confirmLocalTitleKey: "local_save_v2_confirm_current_title",
+      confirmLocalDescriptionKey:
+        "local_save_v2_confirm_current_description",
+      confirmRemoteTitleKey: "local_save_v2_confirm_restore_title",
+      confirmRemoteDescriptionKey:
+        "local_save_v2_confirm_restore_description",
+    });
+    assert.deepEqual(
+      getCloudSavePanelAction("local-ahead", "upload", false, "local-folder"),
+      {
+        kind: "sync",
+        labelKey: "local_save_v2_backup",
+        icon: "upload",
+      }
+    );
+    assert.deepEqual(
+      getCloudSavePanelAction("remote-ahead", "restore", false, "local-folder"),
+      {
+        kind: "sync",
+        labelKey: "local_save_v2_restore",
+        icon: "restore",
+      }
+    );
+  });
+
+  it("keeps the existing cloud vocabulary when Hydra Cloud is selected", () => {
+    assert.equal(
+      getCloudSaveStorageCopy("hydra-cloud").modalTitleKey,
+      "cloud_save_v2_modal_title"
+    );
+    assert.deepEqual(
+      getCloudSavePanelAction("local-ahead", "upload", false, "hydra-cloud"),
+      {
+        kind: "sync",
+        labelKey: "cloud_save_v2_sync_to_remote",
+        icon: "upload",
+      }
+    );
+  });
+});
 
 describe("cloud save operation presentation", () => {
   it("shares progress labels and file counts between surfaces", () => {
@@ -229,6 +291,7 @@ const shouldSyncOnGamePage = (
   shouldSyncCloudSaveOnGamePage({
     overview: overview(),
     shop: "steam",
+    storageKind: "hydra-cloud",
     canUseCloudSaves: true,
     hasExecutablePath: true,
     isGameRunning: false,
@@ -253,6 +316,17 @@ const presentation = (
   });
 
 describe("cloud save presentation", () => {
+  it("keeps automatic save discovery primary for Local folder games of every shop", () => {
+    assert.equal(
+      shouldSyncOnGamePage({ shop: "custom", storageKind: "local-folder" }),
+      true
+    );
+    assert.equal(
+      shouldSyncOnGamePage({ shop: "custom", storageKind: "hydra-cloud" }),
+      false
+    );
+  });
+
   it("names the selected storage backend explicitly", () => {
     assert.equal(
       getCloudSaveStorageLabelKey("local-folder"),

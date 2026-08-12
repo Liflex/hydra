@@ -280,8 +280,34 @@ export const findAchievementFiles = (game: Game) => {
   return achievementFiles.concat(achievementFileInsideDirectory);
 };
 
-const steamUserIds = await getSteamUsersIds();
-const steamPath = await getSteamLocation().catch(() => null);
+let steamUserIds: number[] = [];
+let steamPath: string | null = null;
+let steamAchievementLookup: Promise<void> | null = null;
+
+/**
+ * Steam discovery is optional for achievement scanning. Defer registry and
+ * filesystem work until after the first window is available.
+ */
+export const initializeSteamAchievementLookup = (): Promise<void> => {
+  if (steamAchievementLookup) return steamAchievementLookup;
+
+  steamAchievementLookup = Promise.all([
+    getSteamUsersIds(),
+    getSteamLocation().catch(() => null),
+  ])
+    .then(([userIds, location]) => {
+      steamUserIds = userIds;
+      steamPath = location;
+    })
+    .catch((error) => {
+      achievementsLogger.warn(
+        "Unable to initialize Steam achievement lookup",
+        error
+      );
+    });
+
+  return steamAchievementLookup;
+};
 
 export const findAchievementFileInSteamPath = (game: Game) => {
   if (!steamUserIds.length) {

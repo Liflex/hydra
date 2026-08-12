@@ -1,3 +1,4 @@
+import type { CloudSaveStorageKind } from "@shared";
 import type { GameShop } from "@types";
 
 export type CloudSaveUiMode = "legacy" | "v2";
@@ -23,7 +24,21 @@ export const isLegacyCloudSaveSettingsAvailable = (
   (settings.legacyPurpose === "active" ||
     (hasActiveSubscription && artifactCount > 0));
 
-export const getCloudSaveVisibility = (shop: GameShop): CloudSaveVisibility => {
+export const getCloudSaveVisibility = (
+  shop: GameShop,
+  storageKind: CloudSaveStorageKind = "hydra-cloud"
+): CloudSaveVisibility => {
+  if (storageKind === "local-folder") {
+    return {
+      hero: "v2",
+      settings: {
+        showV2: true,
+        showLegacy: false,
+        legacyPurpose: "archive",
+      },
+    };
+  }
+
   if (shop === "steam") {
     return {
       hero: "v2",

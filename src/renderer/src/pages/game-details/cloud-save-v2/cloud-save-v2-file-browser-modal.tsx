@@ -17,7 +17,7 @@ import type {
   GameShop,
   SyncGameCloudSaveResult,
 } from "@types";
-import { formatBytes } from "@shared";
+import { formatBytes, type CloudSaveStorageKind } from "@shared";
 import {
   Button,
   CheckboxField,
@@ -36,6 +36,7 @@ import { getCloudSaveFileBrowserOperationPolicy } from "./cloud-save-v2-file-bro
 import { CloudSaveV2FileTreeView } from "./cloud-save-v2-file-tree-view";
 import {
   getCloudSaveOperationPresentation,
+  getCloudSaveStorageCopy,
   hasCloudSaveDataToDelete,
 } from "./cloud-save-presentation";
 
@@ -129,6 +130,7 @@ interface CloudSaveV2FileBrowserModalProps {
   visible: boolean;
   objectId: string;
   shop: GameShop;
+  storageKind: CloudSaveStorageKind;
   overviewState: CloudSaveState | null;
   details: CloudSaveV2FileDetails | null;
   isLoading: boolean;
@@ -289,6 +291,7 @@ export function CloudSaveV2FileBrowserModal({
   visible,
   objectId,
   shop,
+  storageKind,
   overviewState,
   details,
   isLoading,
@@ -304,6 +307,7 @@ export function CloudSaveV2FileBrowserModal({
 }: Readonly<CloudSaveV2FileBrowserModalProps>) {
   const { t } = useTranslation("game_details");
   const { showErrorToast, showSuccessToast } = useToast();
+  const storageCopy = getCloudSaveStorageCopy(storageKind);
   const [showOnlyChanged, setShowOnlyChanged] = useState(true);
   const [isAddingCustomPath, setIsAddingCustomPath] = useState(false);
   const [rebindingCustomPath, setRebindingCustomPath] = useState<string | null>(
@@ -527,7 +531,13 @@ export function CloudSaveV2FileBrowserModal({
       ) : (
         <PlusIcon size={16} />
       )}
-      <span>{t("cloud_save_v2_add_custom_path")}</span>
+      <span>
+        {t(
+          storageCopy.isLocal
+            ? "local_save_v2_add_game_folder"
+            : "cloud_save_v2_add_custom_path"
+        )}
+      </span>
     </Button>
   );
   const deleteCloudSaveButton = hasSaveData ? (

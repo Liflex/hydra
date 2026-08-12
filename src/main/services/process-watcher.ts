@@ -141,14 +141,11 @@ const logPlaytimeTrace = (
 
 const getGameExecutables = async () => {
   const gameExecutables = (
-    await axios
-      .get(
-        import.meta.env.MAIN_VITE_EXTERNAL_RESOURCES_URL +
-          "/game-executables.json"
-      )
-      .catch(() => {
-        return { data: {} };
-      })
+    await axios.get(
+      import.meta.env.MAIN_VITE_EXTERNAL_RESOURCES_URL +
+        "/game-executables.json",
+      { timeout: 5_000 }
+    )
   ).data as GameExecutables;
 
   Object.keys(gameExecutables).forEach((key) => {
@@ -177,7 +174,29 @@ const getGameExecutables = async () => {
   return gameExecutables;
 };
 
-export const gameExecutables = await getGameExecutables();
+/**
+ * The remote catalog is an optional enhancement for auto-detecting game
+ * processes. It must never delay evaluation of the main-process import graph.
+ */
+export let gameExecutables: GameExecutables = {};
+let gameExecutablesLoad: Promise<void> | null = null;
+
+export const initializeGameExecutables = (): Promise<void> => {
+  if (gameExecutablesLoad) return gameExecutablesLoad;
+
+  gameExecutablesLoad = getGameExecutables()
+    .then((executables) => {
+      gameExecutables = executables;
+    })
+    .catch((error) => {
+      logger.warn(
+        "[Startup] Unable to load optional game executable catalog",
+        error
+      );
+    });
+
+  return gameExecutablesLoad;
+};
 
 const findGamePathByProcess = async (
   processMap: Map<string, Set<string>>,
@@ -552,7 +571,12 @@ const onCloseGame = (game: Game) => {
 
   gamesSublevel.put(gameKey, updatedGame);
 
-  if (game.shop === "custom") return;
+  if (game.shop === "custom") {
+    void runAutomaticCloudSaveOnClose(game).catch((error: unknown) => {
+      handleAutomaticCloudSaveLifecycleError("close", game, error);
+    });
+    return;
+  }
 
   void runAutomaticCloudSaveOnClose(game).catch((error: unknown) => {
     handleAutomaticCloudSaveLifecycleError("close", game, error);

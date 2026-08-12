@@ -2,7 +2,11 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@renderer/components";
 
-import { CloudSavePanel, useCloudSaveV2 } from "../../cloud-save-v2";
+import {
+  CloudSavePanel,
+  getCloudSaveStorageCopy,
+  useCloudSaveV2,
+} from "../../cloud-save-v2";
 
 interface HydraCloudV2SettingsSectionProps {
   onSelectExecutable: () => void;
@@ -29,12 +33,15 @@ export function HydraCloudV2SettingsSection({
     setAutomaticSyncEnabled,
     requestConflictResolution,
   } = useCloudSaveV2();
+  const storageCopy = getCloudSaveStorageCopy(
+    storageConfig?.kind ?? "hydra-cloud"
+  );
 
   return (
     <div className="game-options-modal__cloud-panel game-options-modal__cloud-panel--v2">
       <div className="game-options-modal__panel-header">
-        <h2>{t("cloud_save_v2_modal_title")}</h2>
-        <p>{t("cloud_save_v2_modal_description")}</p>
+        <h2>{t(storageCopy.modalTitleKey)}</h2>
+        <p>{t(storageCopy.modalDescriptionKey)}</p>
       </div>
 
       <div className="game-options-modal__panel-header">
@@ -66,6 +73,8 @@ export function HydraCloudV2SettingsSection({
         isSyncing={isSyncing}
         isGameRunning={isGameRunning}
         hasExecutablePath={hasExecutablePath}
+        storageKind={storageConfig?.kind ?? "hydra-cloud"}
+        storageRoot={storageConfig?.localRoot ?? undefined}
         isAutomaticSyncEnabled={isAutomaticSyncEnabled}
         hasError={hasError}
         errorMessageKey={errorMessageKey}
@@ -73,6 +82,7 @@ export function HydraCloudV2SettingsSection({
         onSync={() => void runCloudSaveOperation()}
         onOpenFileBrowser={openFileBrowser}
         onSelectExecutable={onSelectExecutable}
+        onOpenStorageSettings={openStorageSettings}
         onAutomaticSyncChange={setAutomaticSyncEnabled}
         onResolveConflict={requestConflictResolution}
       />

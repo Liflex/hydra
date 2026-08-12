@@ -5,6 +5,7 @@ import type {
   GameShop,
   SyncGameCloudSaveResult,
 } from "@types";
+import { isCloudSaveStorageSupportedForShop } from "@shared";
 import { gamesSublevel, levelKeys } from "@main/level";
 
 import { isGameRunning } from "../game-running-state";
@@ -13,7 +14,6 @@ import { WindowManager } from "../window-manager";
 import { getCloudSaveAutomaticSyncEnabled } from "./automatic-sync-settings";
 import {
   assertCloudSaveStorageAccess,
-  canAccessConfiguredCloudSaves,
 } from "./cloud-save-access";
 import { syncGameCloudSave } from "./sync-game-cloud-save";
 import { getCloudSaveGameContext } from "./cloud-save-game-context";
@@ -62,9 +62,10 @@ export const canRunAutomaticCloudSaveSync = async (
   objectId: string,
   shop: GameShop
 ) => {
+  const storage = await assertCloudSaveStorageAccess().catch(() => null);
   if (
-    shop !== "steam" ||
-    !(await canAccessConfiguredCloudSaves()) ||
+    !storage ||
+    !isCloudSaveStorageSupportedForShop(storage.config.kind, shop) ||
     (await isPendingDeletionBlockingAutomaticSync(objectId, shop)) ||
     !(await getCloudSaveAutomaticSyncEnabled(objectId, shop))
   ) {
@@ -88,7 +89,11 @@ export const runAutomaticCloudSaveSyncDetailed = async (
   suppliedContext?: Awaited<ReturnType<typeof getCloudSaveGameContext>>,
   expectedRemoteHash?: string | null
 ): Promise<AutomaticCloudSaveSyncOutcome> => {
-  if (shop !== "steam" || !(await canAccessConfiguredCloudSaves())) {
+  const storage = await assertCloudSaveStorageAccess().catch(() => null);
+  if (
+    !storage ||
+    !isCloudSaveStorageSupportedForShop(storage.config.kind, shop)
+  ) {
     return { status: "skipped", result: null };
   }
 

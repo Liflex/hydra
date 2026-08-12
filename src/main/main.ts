@@ -26,12 +26,14 @@ import {
   WindowManager,
   logger,
   migrateCloudSaveAutomaticSyncDefaults,
+  initializeGameExecutables,
 } from "@main/services";
 import { migrateDownloadSources } from "./helpers/migrate-download-sources";
 import { getDirSize } from "./services/download/helpers";
 import { GofileApi } from "./services/hosters";
 import { clearLegacyAchievementPersistence } from "./level/clear-legacy-achievements";
 import { shouldStartPythonRpcAtStartup } from "./startup-background-work";
+import { initializeSteamAchievementLookup } from "./services/achievements/find-achievement-files";
 
 const hasMissingSeedFiles = async (download: Download): Promise<boolean> => {
   if (!download.folderName) return false;
@@ -134,6 +136,11 @@ export const prepareAppState = async (): Promise<UserPreferences | null> => {
 export const finishStartup = async (
   userPreferences: UserPreferences | null
 ) => {
+  // Optional discovery may touch the network, registry, and filesystem. The
+  // first window has already been presented when this runs.
+  void initializeGameExecutables();
+  void initializeSteamAchievementLookup();
+
   GofileApi.initialize();
 
   if (

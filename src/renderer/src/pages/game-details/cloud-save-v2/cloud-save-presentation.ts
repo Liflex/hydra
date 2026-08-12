@@ -23,6 +23,83 @@ export const getCloudSaveStoragePresentationKey = (
     ? getCloudSaveStorageLabelKey(storageKind)
     : "cloud_save_storage_loading";
 
+export interface CloudSaveStorageCopy {
+  isLocal: boolean;
+  widgetLabelKey: string;
+  modalTitleKey: string;
+  modalDescriptionKey: string;
+  automaticSyncTitleKey: string;
+  automaticSyncDescriptionKey: string;
+  activeSnapshotTitleKey: string;
+  emptySnapshotTitleKey: string;
+  emptySnapshotStatusKey: string;
+  emptySnapshotDescriptionKey: string;
+  openFilesKey: string;
+  checkKey: string;
+  backupKey: string;
+  restoreKey: string;
+  syncKey: string;
+  keepLocalKey: string;
+  keepRemoteKey: string;
+  confirmLocalTitleKey: string;
+  confirmLocalDescriptionKey: string;
+  confirmRemoteTitleKey: string;
+  confirmRemoteDescriptionKey: string;
+}
+
+const LOCAL_FOLDER_COPY: CloudSaveStorageCopy = {
+  isLocal: true,
+  widgetLabelKey: "local_saves",
+  modalTitleKey: "local_save_v2_modal_title",
+  modalDescriptionKey: "local_save_v2_modal_description",
+  automaticSyncTitleKey: "local_save_v2_toggle_title",
+  automaticSyncDescriptionKey: "local_save_v2_toggle_description",
+  activeSnapshotTitleKey: "local_save_v2_active_snapshot",
+  emptySnapshotTitleKey: "local_save_v2_backups",
+  emptySnapshotStatusKey: "local_save_v2_not_created",
+  emptySnapshotDescriptionKey: "local_save_v2_no_backups_description",
+  openFilesKey: "local_save_v2_view_files",
+  checkKey: "local_save_v2_scan",
+  backupKey: "local_save_v2_backup",
+  restoreKey: "local_save_v2_restore",
+  syncKey: "local_save_v2_sync",
+  keepLocalKey: "local_save_v2_keep_current",
+  keepRemoteKey: "local_save_v2_restore",
+  confirmLocalTitleKey: "local_save_v2_confirm_current_title",
+  confirmLocalDescriptionKey: "local_save_v2_confirm_current_description",
+  confirmRemoteTitleKey: "local_save_v2_confirm_restore_title",
+  confirmRemoteDescriptionKey: "local_save_v2_confirm_restore_description",
+};
+
+const HYDRA_CLOUD_COPY: CloudSaveStorageCopy = {
+  isLocal: false,
+  widgetLabelKey: "cloud_save",
+  modalTitleKey: "cloud_save_v2_modal_title",
+  modalDescriptionKey: "cloud_save_v2_modal_description",
+  automaticSyncTitleKey: "cloud_save_v2_toggle_title",
+  automaticSyncDescriptionKey: "cloud_save_v2_toggle_description",
+  activeSnapshotTitleKey: "cloud_save_v2_active_snapshot",
+  emptySnapshotTitleKey: "cloud_save_v2_cloud_saves",
+  emptySnapshotStatusKey: "cloud_save_v2_not_created",
+  emptySnapshotDescriptionKey: "cloud_save_v2_no_cloud_saves_description",
+  openFilesKey: "cloud_save_v2_manage_save_locations",
+  checkKey: "cloud_save_v2_check_again",
+  backupKey: "cloud_save_v2_sync_to_remote",
+  restoreKey: "cloud_save_v2_sync_from_remote",
+  syncKey: "cloud_save_v2_sync_now",
+  keepLocalKey: "cloud_save_v2_keep_local",
+  keepRemoteKey: "cloud_save_v2_keep_remote",
+  confirmLocalTitleKey: "cloud_save_v2_confirm_local_title",
+  confirmLocalDescriptionKey: "cloud_save_v2_confirm_local_description",
+  confirmRemoteTitleKey: "cloud_save_v2_confirm_remote_title",
+  confirmRemoteDescriptionKey: "cloud_save_v2_confirm_remote_description",
+};
+
+export const getCloudSaveStorageCopy = (
+  storageKind: CloudSaveStorageKind
+): CloudSaveStorageCopy =>
+  storageKind === "local-folder" ? LOCAL_FOLDER_COPY : HYDRA_CLOUD_COPY;
+
 export type CloudSaveManagerAction =
   | "open-manager"
   | "open-storage-settings"
@@ -186,6 +263,7 @@ export const getCloudSavePartialDescriptionKey = (
 interface GamePageOpenSyncInput {
   overview: CloudSaveOverview | null;
   shop: GameShop;
+  storageKind?: CloudSaveStorageKind;
   canUseCloudSaves: boolean;
   hasExecutablePath: boolean;
   isGameRunning: boolean;
@@ -196,13 +274,14 @@ interface GamePageOpenSyncInput {
 export const shouldSyncCloudSaveOnGamePage = ({
   overview,
   shop,
+  storageKind,
   canUseCloudSaves,
   hasExecutablePath,
   isGameRunning,
   isSyncing,
   isInFlight,
 }: GamePageOpenSyncInput) =>
-  shop === "steam" &&
+  (storageKind === "local-folder" || shop === "steam") &&
   canUseCloudSaves &&
   hasExecutablePath &&
   !isGameRunning &&
@@ -334,7 +413,7 @@ export type CloudSavePanelAction =
     }
   | {
       kind: "verify";
-      labelKey: "cloud_save_v2_check_again";
+      labelKey: string;
       icon: "refresh";
     }
   | { kind: "conflict" }
@@ -343,8 +422,10 @@ export type CloudSavePanelAction =
 export const getCloudSavePanelAction = (
   state: CloudSaveState | null,
   suggestedAction: CloudSaveSyncAction | null,
-  hasUnconfiguredCustomPaths = false
+  hasUnconfiguredCustomPaths = false,
+  storageKind: CloudSaveStorageKind = "hydra-cloud"
 ): CloudSavePanelAction => {
+  const storageCopy = getCloudSaveStorageCopy(storageKind);
   if (hasUnconfiguredCustomPaths) {
     return {
       kind: "confirm-location",
@@ -365,28 +446,28 @@ export const getCloudSavePanelAction = (
   if (suggestedAction === "merge") {
     return {
       kind: "sync",
-      labelKey: "cloud_save_v2_sync_now",
+      labelKey: storageCopy.syncKey,
       icon: "cloud",
     };
   }
   if (suggestedAction === "upload") {
     return {
       kind: "sync",
-      labelKey: "cloud_save_v2_sync_to_remote",
+      labelKey: storageCopy.backupKey,
       icon: "upload",
     };
   }
   if (suggestedAction === "restore") {
     return {
       kind: "sync",
-      labelKey: "cloud_save_v2_sync_from_remote",
+      labelKey: storageCopy.restoreKey,
       icon: "restore",
     };
   }
   if (state === "synced" || state === "untracked") {
     return {
       kind: "verify",
-      labelKey: "cloud_save_v2_check_again",
+      labelKey: storageCopy.checkKey,
       icon: "refresh",
     };
   }

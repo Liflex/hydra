@@ -17,7 +17,7 @@ import type {
   CloudSaveOverview,
   CloudSaveSyncProgressPayload,
 } from "@types";
-import { formatBytes } from "@shared";
+import { formatBytes, type CloudSaveStorageKind } from "@shared";
 import { Button, Modal } from "@renderer/components";
 import { useDate } from "@renderer/hooks";
 import {
@@ -25,6 +25,7 @@ import {
   getCloudSaveOperationPresentation,
   getCloudSavePartialDescriptionKey,
   getCloudSavePresentation,
+  getCloudSaveStorageCopy,
   getCloudSaveSnapshotPanelMode,
   type CloudSavePanelAction,
   shouldShowCloudSaveEmptySnapshot,
@@ -38,6 +39,8 @@ export interface CloudSavePanelProps {
   isSyncing: boolean;
   isGameRunning: boolean;
   hasExecutablePath: boolean;
+  storageKind: CloudSaveStorageKind;
+  storageRoot?: string;
   isAutomaticSyncEnabled: boolean | null;
   hasError: boolean;
   errorMessageKey:
@@ -48,6 +51,7 @@ export interface CloudSavePanelProps {
   onSync: () => void;
   onOpenFileBrowser: () => void;
   onSelectExecutable: () => void;
+  onOpenStorageSettings: () => void;
   onAutomaticSyncChange: (enabled: boolean) => Promise<void>;
   onResolveConflict: (resolution: CloudSaveConflictResolution) => void;
 }
@@ -63,6 +67,7 @@ interface CloudSaveSyncActionProps {
   isSyncing: boolean;
   isGameRunning: boolean;
   progress: CloudSaveSyncProgressPayload | null;
+  storageKind: CloudSaveStorageKind;
   onSync: () => void;
   onOpenFileBrowser: () => void;
   onResolveConflict: (resolution: CloudSaveConflictResolution) => void;
@@ -95,8 +100,10 @@ function CloudSaveSnapshotSkeleton({ label }: Readonly<{ label: string }>) {
 }
 
 const getSyncActionIcon = (
-  icon: Extract<CloudSavePanelAction, { kind: "sync" }>["icon"]
+  icon: Extract<CloudSavePanelAction, { kind: "sync" }>["icon"],
+  isLocalStorage: boolean
 ) => {
+  if (isLocalStorage) return <FolderOpenIcon size={20} />;
   if (icon === "upload") return <CloudArrowUpIcon size={20} />;
   if (icon === "restore") return <CloudArrowDownIcon size={20} />;
   return <CloudIcon size={20} />;
@@ -108,11 +115,13 @@ function CloudSaveSyncAction({
   isSyncing,
   isGameRunning,
   progress,
+  storageKind,
   onSync,
   onOpenFileBrowser,
   onResolveConflict,
 }: Readonly<CloudSaveSyncActionProps>) {
   const { t } = useTranslation("game_details");
+  const storageCopy = getCloudSaveStorageCopy(storageKind);
 
   if (isSyncing) {
     const operation = getCloudSaveOperationPresentation(progress);
@@ -141,15 +150,23 @@ function CloudSaveSyncAction({
             onClick={() => onResolveConflict("keep-local")}
             disabled={isLoading || isGameRunning}
           >
-            <CloudArrowUpIcon size={20} />
-            {t("cloud_save_v2_keep_local")}
+            {storageCopy.isLocal ? (
+              <MonitorIcon size={20} />
+            ) : (
+              <CloudArrowUpIcon size={20} />
+            )}
+            {t(storageCopy.keepLocalKey)}
           </Button>
           <Button
             onClick={() => onResolveConflict("keep-remote")}
             disabled={isLoading || isGameRunning}
           >
-            <CloudArrowDownIcon size={20} />
-            {t("cloud_save_v2_keep_remote")}
+            {storageCopy.isLocal ? (
+              <FolderOpenIcon size={20} />
+            ) : (
+              <CloudArrowDownIcon size={20} />
+            )}
+            {t(storageCopy.keepRemoteKey)}
           </Button>
         </div>
       );
@@ -193,7 +210,7 @@ function CloudSaveSyncAction({
           onClick={onSync}
           disabled={isLoading || isGameRunning}
         >
-          {getSyncActionIcon(action.icon)}
+          {getSyncActionIcon(action.icon, storageCopy.isLocal)}
           <span>{t(action.labelKey)}</span>
         </Button>
       );
@@ -209,6 +226,8 @@ export function CloudSavePanel({
   isSyncing,
   isGameRunning,
   hasExecutablePath,
+  storageKind,
+  storageRoot,
   isAutomaticSyncEnabled,
   hasError,
   errorMessageKey,
@@ -216,6 +235,7 @@ export function CloudSavePanel({
   onSync,
   onOpenFileBrowser,
   onSelectExecutable,
+  onOpenStorageSettings,
   onAutomaticSyncChange,
   onResolveConflict,
 }: Readonly<CloudSavePanelProps>) {
@@ -225,7 +245,8 @@ export function CloudSavePanel({
     isAutomaticSyncEnabled ?? false
   );
   const [isUpdatingAutomaticSync, setIsUpdatingAutomaticSync] = useState(false);
-  const cloudSaveToggleTitle = t("cloud_save_v2_toggle_title", {
+  const storageCopy = getCloudSaveStorageCopy(storageKind);
+  const cloudSaveToggleTitle = t(storageCopy.automaticSyncTitleKey, {
     status: t(
       isCloudSaveEnabled
         ? "cloud_save_v2_toggle_enabled"
@@ -241,6 +262,11 @@ export function CloudSavePanel({
   const hasSnapshotSummary = activeSnapshot !== null || showEmptySnapshot;
   const hasUnconfiguredCustomPaths =
     (overview?.unconfiguredCustomPathCount ?? 0) > 0;
+  const shouldOfferManualFolderFallback =
+    storageCopy.isLocal &&
+    overview !== null &&
+    overview.localSnapshotSummary.totalSizeBytes === 0 &&
+    !hasUnconfiguredCustomPaths;
   const presentation = getCloudSavePresentation({
     canUseCloudSaves: true,
     hasExecutablePath,
@@ -254,7 +280,8 @@ export function CloudSavePanel({
   const panelAction = getCloudSavePanelAction(
     overview?.state ?? null,
     overview?.suggestedAction ?? null,
-    hasUnconfiguredCustomPaths
+    hasUnconfiguredCustomPaths,
+    storageKind
   );
   const snapshotPanelMode = getCloudSaveSnapshotPanelMode({
     overview,
@@ -358,7 +385,7 @@ export function CloudSavePanel({
     snapshotSummary = (
       <>
         <div className="cloud-save-v2__snapshot-header">
-          <strong>{t("cloud_save_v2_active_snapshot")}</strong>
+          <strong>{t(storageCopy.activeSnapshotTitleKey)}</strong>
           <span
             className={`cloud-save-v2__status-pill cloud-save-v2__status-pill--${presentation.tone}`}
           >
@@ -377,20 +404,20 @@ export function CloudSavePanel({
     snapshotSummary = (
       <>
         <div className="cloud-save-v2__snapshot-header">
-          <strong>{t("cloud_save_v2_cloud_saves")}</strong>
+          <strong>{t(storageCopy.emptySnapshotTitleKey)}</strong>
           <span className="cloud-save-v2__status-pill">
-            {t("cloud_save_v2_not_created")}
+            {t(storageCopy.emptySnapshotStatusKey)}
           </span>
         </div>
         <div className="cloud-save-v2__snapshot-metadata">
-          <span>{t("cloud_save_v2_no_cloud_saves_description")}</span>
+          <span>{t(storageCopy.emptySnapshotDescriptionKey)}</span>
           <button
             type="button"
             className="cloud-save-v2__snapshot-stats cloud-save-v2__snapshot-stats--interactive"
             onClick={onOpenFileBrowser}
             disabled={isLoading || isSyncing}
           >
-            {t("cloud_save_v2_manage_save_locations")}
+            {t(storageCopy.openFilesKey)}
           </button>
         </div>
       </>
@@ -404,6 +431,7 @@ export function CloudSavePanel({
       isSyncing={isSyncing}
       isGameRunning={isGameRunning}
       progress={progress}
+      storageKind={storageKind}
       onSync={onSync}
       onOpenFileBrowser={onOpenFileBrowser}
       onResolveConflict={onResolveConflict}
@@ -431,10 +459,33 @@ export function CloudSavePanel({
 
   return (
     <div className="cloud-save-v2__modal">
+      {storageCopy.isLocal && (
+        <section className="cloud-save-v2__storage-summary">
+          <div className="cloud-save-v2__storage-summary-copy">
+            <FolderOpenIcon size={20} />
+            <div>
+              <strong>{t("local_save_v2_storage_title")}</strong>
+              <span>
+                {t("local_save_v2_storage_description", {
+                  path: storageRoot ?? t("cloud_save_storage_loading"),
+                })}
+              </span>
+            </div>
+          </div>
+          <Button
+            theme="outline"
+            className="cloud-save-v2__storage-summary-action"
+            onClick={onOpenStorageSettings}
+            disabled={isLoading || isSyncing}
+          >
+            {t("local_save_v2_change_storage")}
+          </Button>
+        </section>
+      )}
       <div className="cloud-save-v2__toggle-row">
         <div className="cloud-save-v2__toggle-copy">
           <strong>{cloudSaveToggleTitle}</strong>
-          <span>{t("cloud_save_v2_toggle_description")}</span>
+          <span>{t(storageCopy.automaticSyncDescriptionKey)}</span>
         </div>
         <button
           type="button"
@@ -473,6 +524,23 @@ export function CloudSavePanel({
         <p className="cloud-save-v2__error">
           {t("cloud_save_v2_unconfigured_custom_path_description")}
         </p>
+      )}
+
+      {shouldOfferManualFolderFallback && !hasError && (
+        <section className="cloud-save-v2__manual-folder-fallback">
+          <div>
+            <strong>{t("local_save_v2_manual_fallback_title")}</strong>
+            <span>{t("local_save_v2_manual_fallback_description")}</span>
+          </div>
+          <Button
+            theme="outline"
+            onClick={onOpenFileBrowser}
+            disabled={isLoading || isSyncing || isGameRunning}
+          >
+            <FolderOpenIcon size={18} />
+            <span>{t("local_save_v2_select_game_folder")}</span>
+          </Button>
+        </section>
       )}
 
       {partialDescriptionKey && !hasError && (
@@ -514,13 +582,14 @@ export function CloudSaveModal({
   ...panelProps
 }: Readonly<CloudSaveModalProps>) {
   const { t } = useTranslation("game_details");
+  const storageCopy = getCloudSaveStorageCopy(panelProps.storageKind);
 
   return (
     <Modal
       className="cloud-save-v2__dialog"
       visible={visible}
-      title={t("cloud_save_v2_modal_title")}
-      description={t("cloud_save_v2_modal_description")}
+      title={t(storageCopy.modalTitleKey)}
+      description={t(storageCopy.modalDescriptionKey)}
       onClose={onClose}
     >
       <div className="cloud-save-v2__dialog-content">

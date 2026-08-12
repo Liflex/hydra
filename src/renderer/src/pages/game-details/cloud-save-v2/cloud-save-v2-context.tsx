@@ -10,7 +10,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { AuthPage, getCloudSaveAccessAction } from "@shared";
+import {
+  AuthPage,
+  getCloudSaveAccessAction,
+  isCloudSaveStorageSupportedForShop,
+} from "@shared";
 import { ConfirmationModal } from "@renderer/components";
 import { gameDetailsContext } from "@renderer/context";
 import { useToast, useUserDetails } from "@renderer/hooks";
@@ -27,6 +31,7 @@ import type {
 import { CloudSaveCustomPathApprovalModal } from "./cloud-save-custom-path-approval-modal";
 import { CloudSaveModal } from "./cloud-save-modal";
 import {
+  getCloudSaveStorageCopy,
   getCloudSaveManagerAction,
   getCloudSaveSyncErrorKind,
   shouldSyncCloudSaveOnGamePage,
@@ -182,10 +187,17 @@ export function CloudSaveV2Provider({
     Boolean(userDetails),
     hasActiveSubscription
   );
+  const storageCopy = getCloudSaveStorageCopy(
+    storageConfig?.kind ?? "hydra-cloud"
+  );
   const canUseCloudSaves = cloudSaveAccessAction === "open";
   const hasExecutablePath = Boolean(game?.executablePath);
+  const isCurrentStorageSupported = isCloudSaveStorageSupportedForShop(
+    storageConfig?.kind ?? "hydra-cloud",
+    shop
+  );
   const canCheckCloudSaves =
-    shop === "steam" &&
+    isCurrentStorageSupported &&
     !isStorageConfigLoading &&
     canUseCloudSaves &&
     hasExecutablePath;
@@ -295,7 +307,10 @@ export function CloudSaveV2Provider({
   }, [isGameRunning, refresh]);
 
   useEffect(() => {
-    if (shop !== "steam" || searchParams.get("openCloudSaveConflict") !== "1") {
+    if (
+      !isCurrentStorageSupported ||
+      searchParams.get("openCloudSaveConflict") !== "1"
+    ) {
       return;
     }
 
@@ -317,6 +332,7 @@ export function CloudSaveV2Provider({
     setIsModalVisible(true);
   }, [
     cloudSaveAccessAction,
+    isCurrentStorageSupported,
     searchParams,
     setSearchParams,
     shop,
@@ -325,7 +341,7 @@ export function CloudSaveV2Provider({
 
   useEffect(() => {
     if (
-      shop !== "steam" ||
+      !isCurrentStorageSupported ||
       searchParams.get("openCloudSavePathApproval") !== "1"
     ) {
       return;
@@ -359,7 +375,15 @@ export function CloudSaveV2Provider({
     return () => {
       canceled = true;
     };
-  }, [objectId, searchParams, setSearchParams, shop, showErrorToast, t]);
+  }, [
+    isCurrentStorageSupported,
+    objectId,
+    searchParams,
+    setSearchParams,
+    shop,
+    showErrorToast,
+    t,
+  ]);
 
   useEffect(() => {
     return window.electron.onCloudSaveAutomaticSync((event) => {
@@ -422,6 +446,7 @@ export function CloudSaveV2Provider({
       !shouldSyncCloudSaveOnGamePage({
         overview,
         shop,
+        storageKind: storageConfig?.kind ?? "hydra-cloud",
         canUseCloudSaves,
         hasExecutablePath,
         isGameRunning,
@@ -465,6 +490,7 @@ export function CloudSaveV2Provider({
     overview,
     searchParams,
     shop,
+    storageConfig?.kind,
     showKnownCloudSaveSyncError,
     showErrorToast,
     t,
@@ -564,7 +590,13 @@ export function CloudSaveV2Provider({
 
   const runCloudSaveOperation = useCallback(
     async (resolution?: CloudSaveConflictResolution) => {
-      if (isGameRunning || !hasExecutablePath || shop !== "steam") return;
+      if (
+        isGameRunning ||
+        !hasExecutablePath ||
+        !isCurrentStorageSupported
+      ) {
+        return;
+      }
       if (cloudSaveAccessAction !== "open") {
         openManager();
         return;
@@ -615,6 +647,7 @@ export function CloudSaveV2Provider({
       handleCloudSaveOperationError,
       hasExecutablePath,
       isGameRunning,
+      isCurrentStorageSupported,
       objectId,
       openManager,
       refresh,
@@ -959,6 +992,8 @@ export function CloudSaveV2Provider({
         isSyncing={isSyncing}
         isGameRunning={isGameRunning}
         hasExecutablePath={hasExecutablePath}
+        storageKind={storageConfig?.kind ?? "hydra-cloud"}
+        storageRoot={storageConfig?.localRoot ?? undefined}
         isAutomaticSyncEnabled={isAutomaticSyncEnabled}
         hasError={hasError}
         errorMessageKey={errorMessageKey}
@@ -966,6 +1001,7 @@ export function CloudSaveV2Provider({
         onSync={() => void runCloudSaveOperation()}
         onOpenFileBrowser={() => setIsFileBrowserVisible(true)}
         onSelectExecutable={handleSelectExecutable}
+        onOpenStorageSettings={openStorageSettings}
         onAutomaticSyncChange={setAutomaticSyncEnabled}
         onResolveConflict={setPendingResolution}
         onClose={() => {
@@ -979,6 +1015,7 @@ export function CloudSaveV2Provider({
         visible={isFileBrowserVisible}
         objectId={objectId}
         shop={shop}
+        storageKind={storageConfig?.kind ?? "hydra-cloud"}
         overviewState={overview?.state ?? null}
         details={fileDetails}
         isLoading={isFileDetailsLoading}
@@ -1000,18 +1037,18 @@ export function CloudSaveV2Provider({
         visible={pendingResolution !== null}
         title={
           pendingResolution === "keep-local"
-            ? t("cloud_save_v2_confirm_local_title")
-            : t("cloud_save_v2_confirm_remote_title")
+            ? t(storageCopy.confirmLocalTitleKey)
+            : t(storageCopy.confirmRemoteTitleKey)
         }
         descriptionText={
           pendingResolution === "keep-local"
-            ? t("cloud_save_v2_confirm_local_description")
-            : t("cloud_save_v2_confirm_remote_description")
+            ? t(storageCopy.confirmLocalDescriptionKey)
+            : t(storageCopy.confirmRemoteDescriptionKey)
         }
         confirmButtonLabel={
           pendingResolution === "keep-local"
-            ? t("cloud_save_v2_keep_local")
-            : t("cloud_save_v2_keep_remote")
+            ? t(storageCopy.keepLocalKey)
+            : t(storageCopy.keepRemoteKey)
         }
         cancelButtonLabel={t("cloud_save_v2_cancel")}
         onConfirm={handleConfirmResolution}
