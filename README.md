@@ -52,6 +52,10 @@ After installing dependencies, `postinstall` now builds the Rust native addon au
 
 Packaging scripts (`yarn build:win`, `yarn build:mac`, `yarn build:linux`, `yarn build:unpack`) now run `yarn build:python-rpc` automatically.
 
+Production packaging reads the public service endpoints in `.env.production`.
+The build stops before packaging when a required API, auth, checkout, static
+resources, or launcher-host setting is absent.
+
 ## Contributors
 
 <a href="https://github.com/hydralauncher/hydra/graphs/contributors">

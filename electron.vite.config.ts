@@ -8,9 +8,19 @@ import {
 import { resolve } from "path";
 import svgr from "vite-plugin-svgr";
 import { scopeBigPictureCss } from "./src/big-picture/vite-scope-big-picture-css";
+import { missingRequiredReleaseEnvironment } from "./src/main/release-environment";
 
 export default defineConfig(({ mode }) => {
-  loadEnv(mode);
+  const environment = loadEnv(mode);
+
+  if (mode === "production") {
+    const missingKeys = missingRequiredReleaseEnvironment(environment);
+    if (missingKeys.length > 0) {
+      throw new Error(
+        `Missing required production release environment: ${missingKeys.join(", ")}`
+      );
+    }
+  }
 
   return {
     main: {
