@@ -38,6 +38,15 @@ custom paths, pending deletion state, and automatic-sync settings. Existing
 pre-V2 self-hosted `artifacts/<shop>/<game>/*.tar` files are preserved in
 place and are never imported, moved, or restored automatically.
 
+### Fork startup and update policy
+
+On Windows, this fork keeps Chromium sandboxing enabled for application-owned
+windows that use the typed preload bridge. The bundled torrent service starts
+only while a torrent must resume or seed, and an idle or HTTP-only library does
+not start or poll it. Remote Hydra service refreshes do not block the first
+window. Builds whose version contains `-local.` do not check the official Hydra
+update feed, so they cannot silently replace the fork with an upstream binary.
+
 ## Build from source and contributing
 
 Please, refer to our Documentation pages: [docs.hydralauncher.gg](https://docs.hydralauncher.gg/getting-started)

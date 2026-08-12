@@ -27,6 +27,7 @@ import { SettingsContextIntegrations } from "./settings-context-integrations";
 import { SettingsContextCompatibility } from "./settings-context-compatibility";
 import { SettingsContextBigPicture } from "./settings-context-big-picture";
 import { SettingsContextEmulation } from "./emulation/settings-context-emulation";
+import { SettingsCloudSaves } from "./settings-cloud-saves";
 
 export default function Settings() {
   const { t } = useTranslation("settings");
@@ -63,6 +64,11 @@ export default function Settings() {
       {
         id: "integrations" as const,
         label: t("integrations"),
+        icon: <CloudIcon size={16} />,
+      },
+      {
+        id: "cloud_saves" as const,
+        label: t("cloud_saves"),
         icon: <CloudIcon size={16} />,
       },
       {
@@ -126,6 +132,10 @@ export default function Settings() {
 
             if (selectedCategoryId === "integrations") {
               return <SettingsContextIntegrations />;
+            }
+
+            if (selectedCategoryId === "cloud_saves") {
+              return <SettingsCloudSaves />;
             }
 
             if (selectedCategoryId === "compatibility") {

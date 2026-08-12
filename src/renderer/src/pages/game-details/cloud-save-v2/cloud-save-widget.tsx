@@ -1,9 +1,13 @@
+import { GearIcon } from "@primer/octicons-react";
 import { useTranslation } from "react-i18next";
 
 import type { CloudSaveSyncProgressPayload } from "@types";
 
 import { CloudSaveStatusIcon } from "./cloud-save-status-icon";
-import { getCloudSavePresentation } from "./cloud-save-presentation";
+import {
+  getCloudSavePresentation,
+  getCloudSaveStoragePresentationKey,
+} from "./cloud-save-presentation";
 import { useCloudSaveV2 } from "./cloud-save-v2-context";
 import "./cloud-save-v2.scss";
 
@@ -29,6 +33,8 @@ export function CloudSaveWidget() {
     hasExecutablePath,
     canUseCloudSaves,
     openManager,
+    openStorageSettings,
+    storageConfig,
   } = useCloudSaveV2();
 
   const isChecking = hasExecutablePath && isRefreshing && !overview;
@@ -47,22 +53,40 @@ export function CloudSaveWidget() {
   const showSyncProgress =
     presentation.labelKey === "cloud_save_v2_syncing" && isSyncing;
 
+  const storageLabelKey = getCloudSaveStoragePresentationKey(
+    storageConfig?.kind ?? null
+  );
+
   return (
-    <button
-      type="button"
-      className={`game-details__cloud-sync-button cloud-save-v2__trigger cloud-save-v2__trigger--${presentation.tone}`}
-      onClick={openManager}
-      title={t("cloud_save")}
-    >
-      <CloudSaveStatusIcon icon={presentation.icon} />
-      {t(presentation.labelKey)}
-      {showSyncProgress && (
-        <span
-          aria-hidden="true"
-          className="cloud-save-v2__sync-progress-bar"
-          style={{ width: `${progressPercentage}%` }}
-        />
-      )}
-    </button>
+    <div className="cloud-save-v2__widget">
+      <button
+        type="button"
+        className={`game-details__cloud-sync-button cloud-save-v2__trigger cloud-save-v2__trigger--${presentation.tone}`}
+        onClick={openManager}
+        title={t("cloud_save")}
+      >
+        <CloudSaveStatusIcon icon={presentation.icon} />
+        <span className="cloud-save-v2__trigger-copy">
+          <span>{t(presentation.labelKey)}</span>
+          <small>{t(storageLabelKey)}</small>
+        </span>
+        {showSyncProgress && (
+          <span
+            aria-hidden="true"
+            className="cloud-save-v2__sync-progress-bar"
+            style={{ width: `${progressPercentage}%` }}
+          />
+        )}
+      </button>
+      <button
+        type="button"
+        className="game-details__cloud-sync-button cloud-save-v2__settings"
+        onClick={openStorageSettings}
+        title={t("cloud_save_storage_settings")}
+        aria-label={t("cloud_save_storage_settings")}
+      >
+        <GearIcon size={16} />
+      </button>
+    </div>
   );
 }

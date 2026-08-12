@@ -13,6 +13,12 @@
 }
 
 .cloud-save-v2 {
+  &__widget {
+    display: flex;
+    align-items: stretch;
+    gap: calc(globals.$spacing-unit / 2);
+  }
+
   &__trigger {
     position: relative;
     overflow: hidden;
@@ -31,6 +37,25 @@
       color: globals.$error-color;
       border-color: globals.$error-color;
     }
+  }
+
+  &__trigger-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.1;
+
+    small {
+      color: globals.$muted-color;
+      font-size: 0.7rem;
+      opacity: 0.85;
+    }
+  }
+
+  &__settings {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
   }
 
   &__modal {

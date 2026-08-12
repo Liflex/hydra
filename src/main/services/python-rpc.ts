@@ -102,6 +102,10 @@ export class PythonRPC {
   private static readyResolver: (() => void) | null = null;
   private static readyRejecter: ((error: unknown) => void) | null = null;
 
+  public static get isRunning() {
+    return this.pythonProcess !== null;
+  }
+
   private static logStderr(readable: Readable | null) {
     if (!readable) return;
 

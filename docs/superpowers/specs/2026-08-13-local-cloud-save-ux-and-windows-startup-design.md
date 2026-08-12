@@ -42,9 +42,22 @@ global storage configuration directly.
 ### Windows startup safety
 
 The Windows main process must not add Electron's `--no-sandbox` command-line
-switch. Electron uses its default sandboxing. This removes a needless
-privilege-reducing runtime flag from the shipped executable's behavior; it is
-not represented as a user preference.
+switch. Every application-owned window that uses the typed preload bridge must
+use Chromium sandboxing, context isolation, and disabled Node integration. This
+removes the previous privilege-reducing runtime configuration; it is not
+represented as a user preference. The externally hosted authentication view is
+outside the preload bridge and is not part of this policy.
+
+The bundled Python torrent service starts only for a resumed torrent or an
+active seed. It is neither started nor polled for an idle library or an
+HTTP-only resume. Remote account refreshes run after local startup work, so an
+unavailable Hydra API cannot delay the first window. Automatic updates are
+disabled for `-local.` fork versions; a fork must ship its own verified update
+channel before that behavior can be enabled.
+
+Windows no longer downloads CommonRedist installer files in the background at
+application start. The existing game-preflight flow remains the only path that
+can request those installers.
 
 Kaspersky's `PDM:Trojan.Win32.Generic` alert is a security incident, not proof
 of a false positive. The release candidate must be code-signed with a trusted
@@ -61,15 +74,16 @@ blocks publication and is reported rather than worked around with exclusions.
 - No change imports, rewrites, or restores legacy `.tar` archives.
 - No feature disables endpoint protection, creates a Kaspersky exclusion, or
   restores an object from quarantine.
-- The work is limited to the Cloud Save renderer route, Windows Electron
-  startup flags, localization, tests, and release documentation.
+- The work is limited to the Cloud Save renderer route, Windows startup and
+  update policy, localization, tests, and release documentation.
 
 ## Acceptance evidence
 
 1. Focused tests prove storage presentation and URL category selection.
 2. Typecheck and renderer build pass.
 3. A packaged Windows smoke confirms the main process starts without
-   `--no-sandbox` and shows the global storage route plus the supported-game
-   backend label.
+   `--no-sandbox`, does not launch the Python torrent service for an idle
+   library, and shows the global storage route plus the supported-game backend
+   label.
 4. Authenticode state and Kaspersky assessment are recorded. No published
    release is claimed clean until the PDM result is resolved.

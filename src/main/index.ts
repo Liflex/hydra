@@ -28,6 +28,8 @@ import { launchGame, openClassicsGame } from "./helpers";
 import { refreshPortableShortcutLauncher } from "./helpers/shortcut-launch";
 import { lookupCachedPlatform } from "./events/library/get-library";
 import { loadState } from "./main";
+import { getStartupCommandLineSwitches } from "./startup-command-line";
+import { shouldEnableAutoUpdates } from "./release-channel";
 
 crashReporter.start({
   uploadToServer: false,
@@ -35,21 +37,24 @@ crashReporter.start({
 
 const { autoUpdater } = updater;
 
-autoUpdater.setFeedURL({
-  provider: "github",
-  owner: "hydralauncher",
-  repo: "hydra",
-});
-
-autoUpdater.logger = logger;
+if (shouldEnableAutoUpdates(app.getVersion())) {
+  autoUpdater.setFeedURL({
+    provider: "github",
+    owner: "hydralauncher",
+    repo: "hydra",
+  });
+  autoUpdater.logger = logger;
+}
 
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) app.quit();
 
-if (process.platform !== "linux") {
-  app.commandLine.appendSwitch("--no-sandbox");
-} else {
-  app.commandLine.appendSwitch("ozone-platform-hint", "auto");
+for (const [name, value] of getStartupCommandLineSwitches(process.platform)) {
+  if (value) {
+    app.commandLine.appendSwitch(name, value);
+  } else {
+    app.commandLine.appendSwitch(name);
+  }
 }
 
 i18n.init({

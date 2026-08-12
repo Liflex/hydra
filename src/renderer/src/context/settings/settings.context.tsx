@@ -5,18 +5,12 @@ import { useAppDispatch } from "@renderer/hooks";
 import { levelDBService } from "@renderer/services/leveldb.service";
 import type { UserBlocks, UserPreferences } from "@types";
 import { useSearchParams } from "react-router-dom";
+import {
+  resolveSettingsCategoryId,
+  type SettingsCategoryId,
+} from "./settings-category";
 
-export type SettingsCategoryId =
-  | "general"
-  | "downloads"
-  | "download_sources"
-  | "notifications"
-  | "content_gameplay"
-  | "integrations"
-  | "compatibility"
-  | "account_privacy"
-  | "big_picture"
-  | "emulation";
+export type { SettingsCategoryId } from "./settings-category";
 
 const legacyTabMap: Record<number, SettingsCategoryId> = {
   0: "general",
@@ -25,21 +19,6 @@ const legacyTabMap: Record<number, SettingsCategoryId> = {
   3: "general",
   4: "integrations",
   5: "account_privacy",
-};
-
-const isSettingsCategoryId = (value: string): value is SettingsCategoryId => {
-  return [
-    "general",
-    "downloads",
-    "download_sources",
-    "notifications",
-    "content_gameplay",
-    "integrations",
-    "compatibility",
-    "account_privacy",
-    "big_picture",
-    "emulation",
-  ].includes(value);
 };
 
 export interface SettingsContext {
@@ -120,8 +99,9 @@ export function SettingsContextProvider({
 
   useEffect(() => {
     if (defaultTab) {
-      if (isSettingsCategoryId(defaultTab)) {
-        setCurrentCategoryId(defaultTab);
+      const categoryId = resolveSettingsCategoryId(defaultTab);
+      if (categoryId) {
+        setCurrentCategoryId(categoryId);
         return;
       }
 

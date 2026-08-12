@@ -20,6 +20,7 @@ import {
   RootzApi,
 } from "../hosters";
 import { PythonRPC } from "../python-rpc";
+import { shouldPollPythonRpc } from "@main/startup-background-work";
 import {
   LibtorrentPayload,
   LibtorrentStatus,
@@ -333,6 +334,8 @@ export class DownloadManager {
     this.maxDownloadSpeedBytesPerSecond = normalizedLimit;
     this.jsDownloader?.setMaxDownloadSpeedBytesPerSecond(normalizedLimit);
 
+    if (!PythonRPC.isRunning) return;
+
     await PythonRPC.rpc
       .call("action", {
         action: "set_download_limit",
@@ -379,6 +382,8 @@ export class DownloadManager {
     const networkInterface =
       value ?? (await this.getPersistedNetworkInterface());
 
+    if (!PythonRPC.isRunning) return;
+
     await PythonRPC.rpc
       .call("action", {
         action: "set_network_interface",
@@ -396,9 +401,7 @@ export class DownloadManager {
     download?: Download,
     downloadsToSeed?: Download[]
   ) {
-    await PythonRPC.spawn();
-
-    await this.applyNetworkInterface();
+    await this.configurePythonRpc();
 
     if (downloadsToSeed?.length) {
       for (const seedDownload of downloadsToSeed) {
@@ -409,11 +412,15 @@ export class DownloadManager {
     }
 
     if (download) {
-      await this.startDownload(download).catch((error) => {
+      await this.startDownload(download, true).catch((error) => {
         logger.error("[DownloadManager] Failed to resume download", error);
       });
     }
+  }
 
+  private static async configurePythonRpc() {
+    await PythonRPC.spawn();
+    await this.applyNetworkInterface();
     await this.applyDownloadSpeedLimit();
   }
 
@@ -626,6 +633,15 @@ export class DownloadManager {
   }
 
   private static async getDownloadStatus(): Promise<DownloadProgress | null> {
+    if (
+      !shouldPollPythonRpc({
+        hasActiveDownload: this.downloadingGameId !== null,
+        isUsingJsDownloader: this.usingJsDownloader,
+        isRpcRunning: PythonRPC.isRunning,
+      })
+    ) {
+      return this.usingJsDownloader ? this.getDownloadStatusFromJs() : null;
+    }
     if (this.usingJsDownloader) {
       return this.getDownloadStatusFromJs();
     }
@@ -1102,6 +1118,11 @@ export class DownloadManager {
   }
 
   public static async getSeedStatus() {
+    if (!PythonRPC.isRunning) {
+      WindowManager.sendToAppWindows("on-seeding-status", []);
+      return;
+    }
+
     let seedStatus: LibtorrentPayload[] = [];
 
     try {
@@ -1975,7 +1996,7 @@ export class DownloadManager {
     }
   }
 
-  static async startDownload(download: Download) {
+  static async startDownload(download: Download, isRpcConfigured = false) {
     const isHttp = this.isHttpDownloader(download.downloader);
     const downloadId = levelKeys.game(download.shop, download.objectId);
 
@@ -2087,6 +2108,9 @@ export class DownloadManager {
       }
     } else {
       logger.log("[DownloadManager] Using Python RPC downloader");
+      if (!isRpcConfigured) {
+        await this.configurePythonRpc();
+      }
       const payload = await this.getDownloadPayload(download);
       const isSelectiveTorrentStart =
         download.downloader === Downloader.Torrent &&

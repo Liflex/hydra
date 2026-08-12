@@ -4,6 +4,7 @@ import { AppUpdaterEvent, UserPreferences } from "@types";
 import { app } from "electron";
 import { publishNotificationUpdateReadyToInstall } from "@main/services/notifications";
 import { db, levelKeys } from "@main/level";
+import { shouldEnableAutoUpdates } from "@main/release-channel";
 
 const { autoUpdater } = updater;
 const sendEventsForDebug = false;
@@ -42,6 +43,8 @@ export class UpdateManager {
   }
 
   public static async checkForUpdates() {
+    if (!shouldEnableAutoUpdates(app.getVersion())) return false;
+
     autoUpdater
       .removeAllListeners()
       .on("update-available", (info: UpdateInfo) => {

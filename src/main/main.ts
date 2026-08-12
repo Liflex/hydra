@@ -8,7 +8,6 @@ import path from "node:path";
 import fs from "node:fs";
 import {
   SystemPath,
-  CommonRedistManager,
   TorBoxClient,
   RealDebridClient,
   PremiumizeClient,
@@ -32,6 +31,7 @@ import { migrateDownloadSources } from "./helpers/migrate-download-sources";
 import { getDirSize } from "./services/download/helpers";
 import { GofileApi } from "./services/hosters";
 import { clearLegacyAchievementPersistence } from "./level/clear-legacy-achievements";
+import { shouldStartPythonRpcAtStartup } from "./startup-background-work";
 
 const hasMissingSeedFiles = async (download: Download): Promise<boolean> => {
   if (!download.folderName) return false;
@@ -53,6 +53,28 @@ const hasMissingSeedFiles = async (download: Download): Promise<boolean> => {
 
   const currentSize = await getDirSize(downloadTargetPath);
   return currentSize < expectedSize;
+};
+
+/**
+ * Remote account refreshes are not a prerequisite for opening the local app.
+ * Keep them out of the critical startup path so an unavailable API cannot
+ * hold the first window hostage.
+ */
+const initializeRemoteServices = async () => {
+  void HydraApi.refreshUserData().catch((error) => {
+    logger.warn("[Startup] Remote user refresh failed", error);
+  });
+  uploadGamesBatch();
+  void migrateDownloadSources();
+
+  const { syncDownloadSourcesFromApi } = await import("./services/user");
+  void syncDownloadSourcesFromApi();
+
+  void DownloadSourcesChecker.checkForChanges();
+
+  if (HydraApi.isLoggedIn()) {
+    SSEClient.connect();
+  }
 };
 
 export const loadState = async () => {
@@ -105,21 +127,12 @@ export const loadState = async () => {
     DeckyPlugin.checkAndUpdateIfOutdated();
   }
 
-  await HydraApi.setupApi().then(async () => {
-    uploadGamesBatch();
-    void migrateDownloadSources();
+  // Hydrate the local Axios/auth state before resuming any authenticated
+  // download. This does not perform a network request.
+  await HydraApi.setupApi();
 
-    const { syncDownloadSourcesFromApi } = await import("./services/user");
-    void syncDownloadSourcesFromApi();
-
-    // Check for new download options on startup (if enabled)
-    (async () => {
-      await DownloadSourcesChecker.checkForChanges();
-    })();
-
-    if (HydraApi.isLoggedIn()) {
-      SSEClient.connect();
-    }
+  void initializeRemoteServices().catch((error) => {
+    logger.error("[Startup] Remote service initialization failed", error);
   });
 
   const downloadToResume =
@@ -176,30 +189,38 @@ export const loadState = async () => {
     );
   }
 
-  // For torrents use Python RPC; HTTP downloads use JS downloader.
+  // The bundled torrent process starts only when a torrent needs it. Keeping
+  // it off for an idle or HTTP-only library avoids an unnecessary child
+  // process, listener and launch delay.
   const isTorrent = downloadToResume?.downloader === Downloader.Torrent;
-  if (downloadToResume && !isTorrent) {
-    // Start Python RPC for seeding only, then resume HTTP download with JS
-    await DownloadManager.startRPC(undefined, downloadsToSeed);
+  const hasHttpDownloadToResume = Boolean(downloadToResume && !isTorrent);
+  const resumeKind = downloadToResume
+    ? isTorrent
+      ? "torrent"
+      : "http"
+    : "idle";
+  if (
+    shouldStartPythonRpcAtStartup({
+      resumeKind,
+      seedingDownloadCount: downloadsToSeed.length,
+    })
+  ) {
+    await DownloadManager.startRPC(
+      isTorrent ? downloadToResume : undefined,
+      downloadsToSeed
+    );
+  }
+
+  if (hasHttpDownloadToResume && downloadToResume) {
     await DownloadManager.startDownload(downloadToResume).catch((err) => {
       // If resume fails, just log it - user can manually retry
       logger.error("Failed to auto-resume download:", err);
     });
-  } else {
-    // Use Python RPC for everything (torrent or fallback)
-    await DownloadManager.startRPC(
-      downloadToResume ?? undefined,
-      downloadsToSeed
-    );
   }
 
   WindowManager.sendDownloadsUpdated();
 
   startMainLoop();
-
-  if (process.platform === "win32") {
-    CommonRedistManager.downloadCommonRedist();
-  }
 
   SystemPath.checkIfPathsAreAvailable();
 };

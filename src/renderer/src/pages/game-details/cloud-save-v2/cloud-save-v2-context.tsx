@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { AuthPage, getCloudSaveAccessAction } from "@shared";
 import { ConfirmationModal } from "@renderer/components";
@@ -27,6 +27,7 @@ import type {
 import { CloudSaveCustomPathApprovalModal } from "./cloud-save-custom-path-approval-modal";
 import { CloudSaveModal } from "./cloud-save-modal";
 import {
+  getCloudSaveManagerAction,
   getCloudSaveSyncErrorKind,
   shouldSyncCloudSaveOnGamePage,
 } from "./cloud-save-presentation";
@@ -48,11 +49,9 @@ interface CloudSaveV2ContextValue {
   progress: CloudSaveSyncProgressPayload | null;
   hasExecutablePath: boolean;
   canUseCloudSaves: boolean;
-  canUseHydraCloud: boolean;
   storageConfig: CloudSaveStorageConfig | null;
-  selectLocalCloudSaveFolder: () => Promise<void>;
-  switchToHydraCloudSaveStorage: () => Promise<void>;
   openManager: () => void;
+  openStorageSettings: () => void;
   openFileBrowser: () => void;
   runCloudSaveOperation: (
     resolution?: CloudSaveConflictResolution
@@ -150,6 +149,7 @@ export function CloudSaveV2Provider({
   shop,
 }: Readonly<CloudSaveV2ProviderProps>) {
   const { t } = useTranslation("game_details");
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { userDetails, hasActiveSubscription } = useUserDetails();
   const { showHydraCloudModal } = useSubscription();
@@ -183,8 +183,6 @@ export function CloudSaveV2Provider({
     hasActiveSubscription
   );
   const canUseCloudSaves = cloudSaveAccessAction === "open";
-  const canUseHydraCloud =
-    Boolean(userDetails) && hasActiveSubscription === true;
   const hasExecutablePath = Boolean(game?.executablePath);
   const canCheckCloudSaves =
     shop === "steam" &&
@@ -473,26 +471,23 @@ export function CloudSaveV2Provider({
   ]);
 
   const openManager = useCallback(() => {
-    if (cloudSaveAccessAction === "sign-in") {
-      window.electron.openAuthWindow(AuthPage.SignIn);
+    const action = getCloudSaveManagerAction(cloudSaveAccessAction);
+    if (action === "open-storage-settings") {
+      navigate("/settings?tab=cloud_saves");
       return;
     }
-    if (cloudSaveAccessAction === "paywall") {
+    if (action === "paywall") {
       showHydraCloudModal("backup");
       return;
     }
     setWasOpenedFromLaunchConflict(false);
     setIsModalVisible(true);
-  }, [cloudSaveAccessAction, showHydraCloudModal]);
+  }, [cloudSaveAccessAction, navigate, showHydraCloudModal]);
 
-  const selectLocalCloudSaveFolder = useCallback(async () => {
-    const config = await window.electron.selectLocalCloudSaveFolder();
-    if (config) setStorageConfig(config);
-  }, []);
-
-  const switchToHydraCloudSaveStorage = useCallback(async () => {
-    setStorageConfig(await window.electron.useHydraCloudSaveStorage());
-  }, []);
+  const openStorageSettings = useCallback(
+    () => navigate("/settings?tab=cloud_saves"),
+    [navigate]
+  );
 
   const handleSelectExecutable = () => {
     setIsModalVisible(false);
@@ -908,11 +903,9 @@ export function CloudSaveV2Provider({
       progress,
       hasExecutablePath,
       canUseCloudSaves,
-      canUseHydraCloud,
       storageConfig,
-      selectLocalCloudSaveFolder,
-      switchToHydraCloudSaveStorage,
       openManager,
+      openStorageSettings,
       openFileBrowser,
       runCloudSaveOperation,
       setAutomaticSyncEnabled,
@@ -920,7 +913,6 @@ export function CloudSaveV2Provider({
     }),
     [
       canUseCloudSaves,
-      canUseHydraCloud,
       errorMessageKey,
       hasError,
       hasExecutablePath,
@@ -929,12 +921,11 @@ export function CloudSaveV2Provider({
       isRefreshing,
       isSyncing,
       openManager,
+      openStorageSettings,
       openFileBrowser,
       overview,
       progress,
-      selectLocalCloudSaveFolder,
       storageConfig,
-      switchToHydraCloudSaveStorage,
       runCloudSaveOperation,
       setAutomaticSyncEnabled,
     ]

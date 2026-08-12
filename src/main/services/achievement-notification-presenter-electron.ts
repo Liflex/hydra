@@ -5,6 +5,7 @@ import path from "node:path";
 import { AchievementNotificationPresenter } from "./achievement-notification-presenter";
 import { logger } from "./logger";
 import { WindowManager } from "./window-manager";
+import { getTrustedWindowWebPreferences } from "../window-security";
 
 const NOTIFICATION_WINDOW_WIDTH = 360;
 const NOTIFICATION_WINDOW_HEIGHT = 140;
@@ -95,10 +96,9 @@ export const achievementNotificationPresenter =
         height: NOTIFICATION_WINDOW_HEIGHT,
         x,
         y,
-        webPreferences: {
-          preload: path.join(__dirname, "../preload/index.mjs"),
-          sandbox: false,
-        },
+        webPreferences: getTrustedWindowWebPreferences(
+          path.join(__dirname, "../preload/index.mjs")
+        ),
       });
 
       notificationWindow.setIgnoreMouseEvents(true);

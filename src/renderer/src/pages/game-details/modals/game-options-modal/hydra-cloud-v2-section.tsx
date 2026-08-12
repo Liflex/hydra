@@ -22,10 +22,8 @@ export function HydraCloudV2SettingsSection({
     errorMessageKey,
     progress,
     hasExecutablePath,
-    canUseHydraCloud,
     storageConfig,
-    selectLocalCloudSaveFolder,
-    switchToHydraCloudSaveStorage,
+    openStorageSettings,
     openFileBrowser,
     runCloudSaveOperation,
     setAutomaticSyncEnabled,
@@ -42,29 +40,22 @@ export function HydraCloudV2SettingsSection({
       <div className="game-options-modal__panel-header">
         <h3>{t("cloud_save_v2_storage_title")}</h3>
         <p>
-          {storageConfig?.kind === "local-folder"
-            ? t("cloud_save_v2_storage_local_description", {
-                path: storageConfig.localRoot,
-              })
-            : t("cloud_save_v2_storage_hydra_description")}
+          {!storageConfig
+            ? t("cloud_save_storage_loading")
+            : storageConfig.kind === "local-folder"
+              ? t("cloud_save_v2_storage_local_description", {
+                  path: storageConfig.localRoot,
+                })
+              : t("cloud_save_v2_storage_hydra_description")}
         </p>
         <div className="game-options-modal__panel-actions">
           <Button
             theme="outline"
             disabled={isSyncing}
-            onClick={() => void selectLocalCloudSaveFolder()}
+            onClick={openStorageSettings}
           >
-            {t("cloud_save_v2_storage_choose_local")}
+            {t("cloud_save_storage_settings")}
           </Button>
-          {storageConfig?.kind === "local-folder" && canUseHydraCloud && (
-            <Button
-              theme="outline"
-              disabled={isSyncing}
-              onClick={() => void switchToHydraCloudSaveStorage()}
-            >
-              {t("cloud_save_v2_storage_use_hydra")}
-            </Button>
-          )}
         </div>
       </div>
 

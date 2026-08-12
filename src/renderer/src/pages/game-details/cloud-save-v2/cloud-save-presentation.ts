@@ -7,6 +7,34 @@ import type {
   CloudSaveV2FileDetails,
   GameShop,
 } from "@types";
+import type { CloudSaveAccessAction, CloudSaveStorageKind } from "@shared";
+
+export const getCloudSaveStorageLabelKey = (
+  storageKind: CloudSaveStorageKind
+) =>
+  storageKind === "local-folder"
+    ? "cloud_save_storage_local_folder"
+    : "cloud_save_storage_hydra_cloud";
+
+export const getCloudSaveStoragePresentationKey = (
+  storageKind: CloudSaveStorageKind | null
+) =>
+  storageKind
+    ? getCloudSaveStorageLabelKey(storageKind)
+    : "cloud_save_storage_loading";
+
+export type CloudSaveManagerAction =
+  | "open-manager"
+  | "open-storage-settings"
+  | "paywall";
+
+export const getCloudSaveManagerAction = (
+  accessAction: CloudSaveAccessAction
+): CloudSaveManagerAction => {
+  if (accessAction === "sign-in") return "open-storage-settings";
+  if (accessAction === "paywall") return "paywall";
+  return "open-manager";
+};
 
 export type CloudSavePresentationTone =
   | "synced"

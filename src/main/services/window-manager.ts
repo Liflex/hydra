@@ -30,6 +30,7 @@ import path from "node:path";
 import UserAgent from "user-agents";
 import { HydraApi } from "./hydra-api";
 import { logger } from "./logger";
+import { getTrustedWindowWebPreferences } from "../window-security";
 import {
   addSteamGridDbCacheControl,
   isSteamGridDbArtworkRequest,
@@ -91,10 +92,9 @@ export class WindowManager {
       minHeight: WindowManager.MIN_WINDOW_HEIGHT,
       icon,
       trafficLightPosition: { x: 16, y: 16 },
-      webPreferences: {
-        preload: path.join(__dirname, "../preload/index.mjs"),
-        sandbox: false,
-      },
+      webPreferences: getTrustedWindowWebPreferences(
+        path.join(__dirname, "../preload/index.mjs")
+      ),
       show: false,
       ...(process.platform === "linux"
         ? {
@@ -464,10 +464,9 @@ export class WindowManager {
       icon,
       frame: false,
       show: false,
-      webPreferences: {
-        preload: path.join(__dirname, "../preload/index.mjs"),
-        sandbox: false,
-      },
+      webPreferences: getTrustedWindowWebPreferences(
+        path.join(__dirname, "../preload/index.mjs")
+      ),
     });
 
     this.bigPicture.removeMenu();
@@ -529,10 +528,9 @@ export class WindowManager {
       // close buttons in the title bar (see friends-window.tsx).
       frame: false,
       icon,
-      webPreferences: {
-        preload: path.join(__dirname, "../preload/index.mjs"),
-        sandbox: false,
-      },
+      webPreferences: getTrustedWindowWebPreferences(
+        path.join(__dirname, "../preload/index.mjs")
+      ),
       show: false,
     });
 
@@ -704,10 +702,9 @@ export class WindowManager {
       frame: false,
       icon,
       backgroundColor: "#1c1c1c",
-      webPreferences: {
-        preload: path.join(__dirname, "../preload/index.mjs"),
-        sandbox: false,
-      },
+      webPreferences: getTrustedWindowWebPreferences(
+        path.join(__dirname, "../preload/index.mjs")
+      ),
     });
 
     this.authWindow = authWindow;
@@ -807,10 +804,9 @@ export class WindowManager {
           color: "#151515",
           height: 34,
         },
-        webPreferences: {
-          preload: path.join(__dirname, "../preload/index.mjs"),
-          sandbox: false,
-        },
+        webPreferences: getTrustedWindowWebPreferences(
+          path.join(__dirname, "../preload/index.mjs")
+        ),
         show: false,
       });
 
@@ -884,10 +880,9 @@ export class WindowManager {
       backgroundColor: "#1c1c1c",
       icon,
       skipTaskbar: false,
-      webPreferences: {
-        preload: path.join(__dirname, "../preload/index.mjs"),
-        sandbox: false,
-      },
+      webPreferences: getTrustedWindowWebPreferences(
+        path.join(__dirname, "../preload/index.mjs")
+      ),
       show: false,
     });
     this.gameLauncherWindowInstance = gameLauncherWindow;

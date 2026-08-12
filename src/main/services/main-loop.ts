@@ -6,6 +6,8 @@ import { UpdateManager } from "./update-manager";
 import { INTERVALS } from "@main/constants";
 import { PowerSaveBlockerManager } from "./power-save-blocker";
 import { logger } from "./logger";
+import { app } from "electron";
+import { shouldEnableAutoUpdates } from "@main/release-channel";
 
 const wrapInLoop = (fn: () => unknown, interval: number) => {
   const loop = async () => {
@@ -36,7 +38,9 @@ export const startMainLoop = async () => {
     () => DownloadManager.getSeedStatus(),
     INTERVALS.seedStatusWatcher
   );
-  wrapInLoop(() => UpdateManager.checkForUpdates(), INTERVALS.updateChecker);
+  if (shouldEnableAutoUpdates(app.getVersion())) {
+    wrapInLoop(() => UpdateManager.checkForUpdates(), INTERVALS.updateChecker);
+  }
 
   wrapInLoop(() => {
     PowerSaveBlockerManager.syncState({

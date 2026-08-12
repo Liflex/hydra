@@ -236,9 +236,15 @@ export class HydraApi {
         ? { expiresAt: user.subscription?.expiresAt }
         : null,
     };
+  }
 
+  /**
+   * Network refresh is deliberately separate from setupApi(): callers that
+   * resume a download need the persisted authentication state immediately,
+   * but opening the application must not wait for the profile endpoint.
+   */
+  static async refreshUserData() {
     const updatedUserData = await getUserData();
-
     this.updateUserSubscription(updatedUserData?.subscription);
   }
 

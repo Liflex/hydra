@@ -11,6 +11,9 @@ const {
   getCloudSavePanelAction,
   getCloudSavePartialDescriptionKey,
   getCloudSavePresentation,
+  getCloudSaveStorageLabelKey,
+  getCloudSaveStoragePresentationKey,
+  getCloudSaveManagerAction,
   getCloudSaveSnapshotPanelMode,
   getCloudSaveSyncErrorKind,
   getCloudSaveUploadLimitError,
@@ -250,6 +253,27 @@ const presentation = (
   });
 
 describe("cloud save presentation", () => {
+  it("names the selected storage backend explicitly", () => {
+    assert.equal(
+      getCloudSaveStorageLabelKey("local-folder"),
+      "cloud_save_storage_local_folder"
+    );
+    assert.equal(
+      getCloudSaveStorageLabelKey("hydra-cloud"),
+      "cloud_save_storage_hydra_cloud"
+    );
+    assert.equal(
+      getCloudSaveStoragePresentationKey(null),
+      "cloud_save_storage_loading"
+    );
+  });
+
+  it("directs signed-out cloud users to global storage settings", () => {
+    assert.equal(getCloudSaveManagerAction("sign-in"), "open-storage-settings");
+    assert.equal(getCloudSaveManagerAction("open"), "open-manager");
+    assert.equal(getCloudSaveManagerAction("paywall"), "paywall");
+  });
+
   it("uses the neutral cloud label when access or setup is unavailable", () => {
     assert.deepEqual(presentation({ canUseCloudSaves: false }), {
       labelKey: "cloud_save",
