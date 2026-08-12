@@ -25,7 +25,10 @@ export const shouldReprepareCloudSaveSnapshot = (error: unknown) => {
 };
 
 export const shouldRetryCloudSaveConflict = (error: unknown, attempt: number) =>
-  attempt === 0 && isAxiosError(error) && error.response?.status === 409;
+  attempt === 0 &&
+  ((isAxiosError(error) && error.response?.status === 409) ||
+    (error instanceof Error &&
+      error.message.includes("cloud_save_local_conflict")));
 
 export const shouldRetryCloudSaveStateChange = (attempt: number) =>
   attempt === 0;

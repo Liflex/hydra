@@ -25,6 +25,19 @@
 - Navigate through a rich catalogue with a powerful suggestion algorithm
 - Discover new games that you haven't played before
 
+### Local Cloud Save V2 (fork behavior)
+
+This fork adds an explicit **Local folder** backend to Cloud Save V2. It stores
+content-addressed blobs and versioned manifests under
+`<selected-folder>/.hydra-local-cloud/v1` and works without a Hydra account.
+Hydra Cloud remains an independent paid backend for signed-in users with an
+active subscription; the application never falls back between the two modes.
+
+Changing a local folder changes the backend scope for Cloud Save anchors,
+custom paths, pending deletion state, and automatic-sync settings. Existing
+pre-V2 self-hosted `artifacts/<shop>/<game>/*.tar` files are preserved in
+place and are never imported, moved, or restored automatically.
+
 ## Build from source and contributing
 
 Please, refer to our Documentation pages: [docs.hydralauncher.gg](https://docs.hydralauncher.gg/getting-started)

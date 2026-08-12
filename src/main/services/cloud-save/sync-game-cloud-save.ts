@@ -15,7 +15,7 @@ import { isGameRunning } from "../game-running-state";
 import { analyzeCloudSaveState } from "./analyze-cloud-save-state";
 import { assertCloudSaveExecutableExists } from "./assert-cloud-save-executable";
 import { clearCloudSaveLocalState } from "./clear-cloud-save-local-state";
-import { assertCloudSaveSubscription } from "./cloud-save-access";
+import { assertCloudSaveStorageAccess } from "./cloud-save-access";
 import { cloudSaveFileKey } from "./cloud-save-contract";
 import { getCloudSaveGameContext } from "./cloud-save-game-context";
 import { cloudSaveCustomPathContextFromPathContext } from "./custom-path";
@@ -37,6 +37,7 @@ import {
   shouldRetryCloudSaveStateChange,
 } from "./snapshot-retry-policy";
 import { cloudSaveOperationGate } from "./operation-gate";
+import { runWithCloudSaveStorageConfigurationLock } from "./cloud-save-storage-configuration-lock";
 import { assertCloudSaveDeletionNotPending } from "./pending-deletion";
 import {
   type ProgressCallback,
@@ -973,40 +974,42 @@ export const syncGameCloudSave = async (
   suppliedContext?: Awaited<ReturnType<typeof getCloudSaveGameContext>>,
   expectedRemoteHash?: string | null
 ) => {
-  assertCloudSaveSubscription();
-  await assertCloudSaveExecutableExists(objectId, shop);
-  if (isGameRunning(objectId, shop)) {
-    throw new Error("cloud_save_game_running");
-  }
+  return runWithCloudSaveStorageConfigurationLock(async () => {
+    await assertCloudSaveStorageAccess();
+    await assertCloudSaveExecutableExists(objectId, shop);
+    if (isGameRunning(objectId, shop)) {
+      throw new Error("cloud_save_game_running");
+    }
 
-  const context =
-    suppliedContext ?? (await getCloudSaveGameContext(objectId, shop));
-  const operationKey = JSON.stringify([
-    "sync",
-    trigger,
-    context.environmentId,
-    expectedRemoteHash,
-  ]);
-  return runCloudSaveOperation(
-    objectId,
-    shop,
-    operationKey,
-    async (emitProgress) => {
-      await assertCloudSaveExecutableExists(objectId, shop);
-      if (isGameRunning(objectId, shop)) {
-        throw new Error("cloud_save_game_running");
-      }
-      return runGameCloudSaveSync(
-        objectId,
-        shop,
-        trigger,
-        emitProgress,
-        undefined,
-        context
-      );
-    },
-    onProgress
-  );
+    const context =
+      suppliedContext ?? (await getCloudSaveGameContext(objectId, shop));
+    const operationKey = JSON.stringify([
+      "sync",
+      trigger,
+      context.environmentId,
+      expectedRemoteHash,
+    ]);
+    return runCloudSaveOperation(
+      objectId,
+      shop,
+      operationKey,
+      async (emitProgress) => {
+        await assertCloudSaveExecutableExists(objectId, shop);
+        if (isGameRunning(objectId, shop)) {
+          throw new Error("cloud_save_game_running");
+        }
+        return runGameCloudSaveSync(
+          objectId,
+          shop,
+          trigger,
+          emitProgress,
+          undefined,
+          context
+        );
+      },
+      onProgress
+    );
+  });
 };
 
 export const resolveCloudSaveConflict = async (
@@ -1015,25 +1018,27 @@ export const resolveCloudSaveConflict = async (
   resolution: CloudSaveConflictResolution,
   onProgress?: ProgressCallback
 ) => {
-  assertCloudSaveSubscription();
-  await assertCloudSaveExecutableExists(objectId, shop);
+  return runWithCloudSaveStorageConfigurationLock(async () => {
+    await assertCloudSaveStorageAccess();
+    await assertCloudSaveExecutableExists(objectId, shop);
 
-  const context = await getCloudSaveGameContext(objectId, shop);
-  return runCloudSaveOperation(
-    objectId,
-    shop,
-    `resolve:${resolution}:${context.environmentId}`,
-    async (emitProgress) => {
-      await assertCloudSaveExecutableExists(objectId, shop);
-      return runGameCloudSaveSync(
-        objectId,
-        shop,
-        "manual",
-        emitProgress,
-        resolution,
-        context
-      );
-    },
-    onProgress
-  );
+    const context = await getCloudSaveGameContext(objectId, shop);
+    return runCloudSaveOperation(
+      objectId,
+      shop,
+      `resolve:${resolution}:${context.environmentId}`,
+      async (emitProgress) => {
+        await assertCloudSaveExecutableExists(objectId, shop);
+        return runGameCloudSaveSync(
+          objectId,
+          shop,
+          "manual",
+          emitProgress,
+          resolution,
+          context
+        );
+      },
+      onProgress
+    );
+  });
 };

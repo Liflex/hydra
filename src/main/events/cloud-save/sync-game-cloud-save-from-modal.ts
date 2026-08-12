@@ -1,6 +1,6 @@
 import { assertCloudSaveExecutableExists } from "@main/services/cloud-save/assert-cloud-save-executable";
 import {
-  assertCloudSaveSubscription,
+  assertCloudSaveStorageAccess,
   confirmPendingManualCloudSaveCustomPathApproval,
   createPendingManualCloudSaveCustomPathApproval,
   dismissPendingCloudSaveCustomPathApproval,
@@ -49,7 +49,7 @@ registerEvent(
     }
     if (approvalId) assertApprovalCanContinue();
 
-    assertCloudSaveSubscription();
+    await assertCloudSaveStorageAccess();
     await assertCloudSaveExecutableExists(objectId, shop);
 
     const onProgress = (progress: CloudSaveSyncProgressPayload) => {

@@ -86,6 +86,7 @@ import type {
   SelectCloudSaveCustomPathApprovalResult,
   ConfirmCloudSaveCustomPathApprovalResult,
   ConfirmCloudSaveCustomPathRebindApprovalResult,
+  CloudSaveStorageConfig,
   LegacySaveExportProgress,
   LegacySaveExportResult,
 } from "@types";
@@ -134,6 +135,9 @@ declare global {
       objectId: string,
       shop: GameShop
     ) => Promise<CloudSaveV2FileDetails>;
+    getCloudSaveStorageConfig: () => Promise<CloudSaveStorageConfig>;
+    selectLocalCloudSaveFolder: () => Promise<CloudSaveStorageConfig | null>;
+    useHydraCloudSaveStorage: () => Promise<CloudSaveStorageConfig>;
     deleteGameCloudSaveData: (
       objectId: string,
       shop: GameShop

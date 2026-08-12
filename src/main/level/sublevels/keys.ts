@@ -39,4 +39,6 @@ export const levelKeys = {
   cloudSaveV2DefaultMigration: "cloud-save-v2-default-migration",
   cloudSaveCustomPaths: "cloud-save-custom-paths",
   cloudSavePendingDeletions: "cloud-save-pending-deletions",
+  cloudSaveStorageConfig: "cloud-save-storage-config",
+  legacySelfHostedCloudStorageConfig: "cloudStorageConfig",
 };

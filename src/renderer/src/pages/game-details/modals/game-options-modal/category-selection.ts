@@ -25,11 +25,7 @@ export const getAvailableGameSettingsCategory = (
   category: GameSettingsCategoryId,
   availability: GameSettingsCategoryAvailability
 ): GameSettingsCategoryId => {
-  if (
-    category === "hydra_cloud" &&
-    (!availability.showCloudSaveV2Settings ||
-      availability.cloudSaveAccessAction !== "open")
-  ) {
+  if (category === "hydra_cloud" && !availability.showCloudSaveV2Settings) {
     return "general";
   }
 

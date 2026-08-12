@@ -1,10 +1,16 @@
 import type { GameShop, SyncGameCloudSaveResult } from "@types";
 
+import {
+  releaseCloudSaveStorageForLaunch,
+  retainCloudSaveStorageForLaunch,
+} from "./cloud-save-storage-configuration-lock.js";
+
 export interface CloudSaveLaunchGuard {
   environmentId: string;
   baseRemoteHash: string | null;
   uploadAllowed: boolean;
   createdAt: string;
+  storageScope?: string;
 }
 
 const guards = new Map<string, CloudSaveLaunchGuard>();
@@ -16,7 +22,15 @@ export const setCloudSaveLaunchGuard = (
   objectId: string,
   shop: GameShop,
   guard: CloudSaveLaunchGuard
-) => guards.set(getKey(objectId, shop), guard);
+) => {
+  const key = getKey(objectId, shop);
+  const previous = guards.get(key);
+  if (previous?.storageScope) {
+    releaseCloudSaveStorageForLaunch(previous.storageScope);
+  }
+  guards.set(key, guard);
+  if (guard.storageScope) retainCloudSaveStorageForLaunch(guard.storageScope);
+};
 
 export const consumeCloudSaveLaunchGuard = (
   objectId: string,
@@ -28,8 +42,18 @@ export const consumeCloudSaveLaunchGuard = (
   return guard;
 };
 
-export const clearCloudSaveLaunchGuard = (objectId: string, shop: GameShop) =>
-  guards.delete(getKey(objectId, shop));
+export const releaseConsumedCloudSaveLaunchGuard = (
+  guard: CloudSaveLaunchGuard | null
+) => {
+  if (guard?.storageScope) releaseCloudSaveStorageForLaunch(guard.storageScope);
+};
+
+export const clearCloudSaveLaunchGuard = (objectId: string, shop: GameShop) => {
+  const key = getKey(objectId, shop);
+  const guard = guards.get(key);
+  guards.delete(key);
+  if (guard?.storageScope) releaseCloudSaveStorageForLaunch(guard.storageScope);
+};
 
 export const canUploadCloudSaveAfterLaunch = (
   guard: CloudSaveLaunchGuard | null,

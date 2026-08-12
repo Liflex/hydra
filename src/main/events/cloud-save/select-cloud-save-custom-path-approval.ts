@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog } from "electron";
 
 import {
-  assertCloudSaveSubscription,
+  assertCloudSaveStorageAccess,
   getPendingCloudSaveCustomPathApprovalById,
   selectPendingCloudSaveCustomPathApproval,
 } from "@main/services/cloud-save";
@@ -17,7 +17,7 @@ registerEvent(
     approvalId: string,
     selectedPath?: string
   ): Promise<SelectCloudSaveCustomPathApprovalResult> => {
-    assertCloudSaveSubscription();
+    await assertCloudSaveStorageAccess();
     const approval = getPendingCloudSaveCustomPathApprovalById(approvalId);
     if (selectedPath !== undefined) {
       if (

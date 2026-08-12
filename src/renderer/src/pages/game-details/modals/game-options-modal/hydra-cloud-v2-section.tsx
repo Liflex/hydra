@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@renderer/components";
+
 import { CloudSavePanel, useCloudSaveV2 } from "../../cloud-save-v2";
 
 interface HydraCloudV2SettingsSectionProps {
@@ -20,6 +22,10 @@ export function HydraCloudV2SettingsSection({
     errorMessageKey,
     progress,
     hasExecutablePath,
+    canUseHydraCloud,
+    storageConfig,
+    selectLocalCloudSaveFolder,
+    switchToHydraCloudSaveStorage,
     openFileBrowser,
     runCloudSaveOperation,
     setAutomaticSyncEnabled,
@@ -33,6 +39,35 @@ export function HydraCloudV2SettingsSection({
         <p>{t("cloud_save_v2_modal_description")}</p>
       </div>
 
+      <div className="game-options-modal__panel-header">
+        <h3>{t("cloud_save_v2_storage_title")}</h3>
+        <p>
+          {storageConfig?.kind === "local-folder"
+            ? t("cloud_save_v2_storage_local_description", {
+                path: storageConfig.localRoot,
+              })
+            : t("cloud_save_v2_storage_hydra_description")}
+        </p>
+        <div className="game-options-modal__panel-actions">
+          <Button
+            theme="outline"
+            disabled={isSyncing}
+            onClick={() => void selectLocalCloudSaveFolder()}
+          >
+            {t("cloud_save_v2_storage_choose_local")}
+          </Button>
+          {storageConfig?.kind === "local-folder" && canUseHydraCloud && (
+            <Button
+              theme="outline"
+              disabled={isSyncing}
+              onClick={() => void switchToHydraCloudSaveStorage()}
+            >
+              {t("cloud_save_v2_storage_use_hydra")}
+            </Button>
+          )}
+        </div>
+      </div>
+
       <CloudSavePanel
         showLaunchConflictWarning={false}
         overview={overview}
@@ -40,7 +75,7 @@ export function HydraCloudV2SettingsSection({
         isSyncing={isSyncing}
         isGameRunning={isGameRunning}
         hasExecutablePath={hasExecutablePath}
-        isAutomaticSyncEnabled={isAutomaticSyncEnabled ?? true}
+        isAutomaticSyncEnabled={isAutomaticSyncEnabled}
         hasError={hasError}
         errorMessageKey={errorMessageKey}
         progress={progress}

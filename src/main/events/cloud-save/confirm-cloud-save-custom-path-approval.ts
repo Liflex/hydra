@@ -1,6 +1,6 @@
 import { launchGame } from "@main/helpers/launch-game";
 import {
-  assertCloudSaveSubscription,
+  assertCloudSaveStorageAccess,
   confirmPendingCloudSaveCustomPathApproval,
   getPendingCloudSaveCustomPathApproval,
 } from "@main/services/cloud-save";
@@ -14,7 +14,7 @@ registerEvent(
     _event: Electron.IpcMainInvokeEvent,
     approvalId: string
   ): Promise<ConfirmCloudSaveCustomPathApprovalResult> => {
-    assertCloudSaveSubscription();
+    await assertCloudSaveStorageAccess();
     const launchOptions =
       await confirmPendingCloudSaveCustomPathApproval(approvalId);
 

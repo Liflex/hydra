@@ -1,5 +1,5 @@
-import { cloudSaveSyncAnchorsSublevel, db, levelKeys } from "@main/level";
-import type { CloudSaveSyncAnchor, GameShop, User } from "@types";
+import { cloudSaveSyncAnchorsSublevel } from "@main/level";
+import type { CloudSaveSyncAnchor, GameShop } from "@types";
 
 import {
   CLOUD_SAVE_HASH_PATTERN,
@@ -10,6 +10,7 @@ import {
   isCloudSaveSyncAnchorKeyForGame,
 } from "./sync-anchor-key";
 import { hasCloudSaveV4AnchorSchema } from "./sync-anchor-policy";
+import { getCloudSaveStorageOwnerId } from "./cloud-save-storage-config";
 
 const isValidAnchor = (
   anchor: CloudSaveSyncAnchor | null,
@@ -49,16 +50,8 @@ const isValidAnchor = (
   return anchor.unresolvedRemoteEntryIds.every((id) => ids.has(id));
 };
 
-const getCurrentUserId = async () => {
-  const user = await db.get<string, User>(levelKeys.user, {
-    valueEncoding: "json",
-  });
-  if (!user?.id) throw new Error("Cloud save sync requires a signed-in user");
-  return user.id;
-};
-
 const getLegacyAnchorKey = async (shop: GameShop, objectId: string) =>
-  JSON.stringify([await getCurrentUserId(), shop, objectId]);
+  JSON.stringify([await getCloudSaveStorageOwnerId(), shop, objectId]);
 
 const getEnvironmentAnchorKey = async (
   shop: GameShop,
@@ -66,7 +59,7 @@ const getEnvironmentAnchorKey = async (
   environmentId: string
 ) =>
   JSON.stringify([
-    await getCurrentUserId(),
+    await getCloudSaveStorageOwnerId(),
     shop,
     objectId,
     "environment",
@@ -105,7 +98,7 @@ export const getCloudSaveSyncAnchor = async (
     .catch(() => undefined);
   if (!options.allowEnvironmentFallback) return null;
 
-  const userId = await getCurrentUserId();
+  const userId = await getCloudSaveStorageOwnerId();
   let latestAnchor: CloudSaveSyncAnchor | null = null;
   let latestUpdatedAt = Number.NEGATIVE_INFINITY;
 
@@ -179,7 +172,7 @@ export const clearCloudSaveSyncAnchors = async (
   shop: GameShop,
   objectId: string
 ) => {
-  const userId = await getCurrentUserId();
+  const userId = await getCloudSaveStorageOwnerId();
   const batch = cloudSaveSyncAnchorsSublevel.batch();
   let hasOperations = false;
 

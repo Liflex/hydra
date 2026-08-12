@@ -74,6 +74,7 @@ import {
   shouldInitializeGameSettingsCategory,
   type GameSettingsCategoryInitializationState,
 } from "./game-options-modal/category-selection";
+import { useCloudSaveV2 } from "../cloud-save-v2";
 
 export interface GameOptionsModalProps {
   visible: boolean;
@@ -238,9 +239,11 @@ export function GameOptionsModal({
     cancelDownload,
   } = useDownload();
   const { userDetails, hasActiveSubscription } = useUserDetails();
+  const { storageConfig } = useCloudSaveV2();
   const { artifacts } = useContext(cloudSyncContext);
   const { showHydraCloudModal } = useSubscription();
   const cloudSaveAccessAction = getCloudSaveAccessAction(
+    storageConfig?.kind ?? "hydra-cloud",
     Boolean(userDetails),
     hasActiveSubscription
   );
@@ -862,7 +865,7 @@ export function GameOptionsModal({
         label: t("settings_category_customization"),
         icon: <ImageIcon size={16} />,
       },
-      ...(showCloudSaveV2Settings && cloudSaveAccessAction !== "sign-in"
+      ...(showCloudSaveV2Settings
         ? [
             {
               id: "hydra_cloud" as const,
@@ -943,6 +946,7 @@ export function GameOptionsModal({
       (category === "hydra_cloud_legacy" && showLegacyCloudSaveSettings);
 
     if (
+      category === "hydra_cloud_legacy" &&
       isRequestedCloudCategoryAvailable &&
       cloudSaveAccessAction === "paywall"
     ) {
@@ -982,10 +986,7 @@ export function GameOptionsModal({
       return;
     }
 
-    if (
-      (category === "hydra_cloud" || category === "hydra_cloud_legacy") &&
-      cloudSaveAccessAction !== "open"
-    ) {
+    if (category === "hydra_cloud_legacy" && cloudSaveAccessAction !== "open") {
       if (cloudSaveAccessAction === "paywall") {
         showHydraCloudModal("backup");
       }

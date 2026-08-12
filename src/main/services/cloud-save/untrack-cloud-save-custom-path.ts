@@ -10,6 +10,7 @@ import {
 } from "./custom-path-removal.js";
 import { dismissPendingCloudSaveCustomPathApprovalForRawPath } from "./custom-path-approval.js";
 import { cloudSaveCustomPathContextFromPathContext } from "./custom-path.js";
+import { getCloudSaveStorageSelection } from "./cloud-save-storage-config.js";
 import { withCloudSaveCustomPathStoreMutation } from "./custom-path-store.js";
 import { executeCloudSaveCustomPathUntracking } from "./custom-path-untracking-policy.js";
 import { getCloudSaveGameContext } from "./cloud-save-game-context.js";
@@ -21,6 +22,8 @@ import {
 } from "./operation-gate.js";
 import { getRemoteSnapshotRestoreManifest } from "./resolve-remote-snapshot-targets.js";
 import { shouldRetryCloudSaveConflict } from "./snapshot-retry-policy.js";
+import { deleteLocalFolderGameSnapshots } from "./local-folder-cloud-save-storage.js";
+import { runWithCloudSaveStorageConfigurationLock } from "./cloud-save-storage-configuration-lock.js";
 
 const publishCustomPathRemoval = async (
   objectId: string,
@@ -31,6 +34,7 @@ const publishCustomPathRemoval = async (
   attempt = 0
 ): Promise<void> => {
   try {
+    const storage = await getCloudSaveStorageSelection();
     const activeSnapshot = (await listRemoteGameSnapshots(objectId, shop))[0];
     if (!activeSnapshot) return;
 
@@ -39,13 +43,19 @@ const publishCustomPathRemoval = async (
     await executeCloudSaveCustomPathRemoteRemoval({
       proposal,
       deleteSnapshot: () =>
-        HydraApi.delete<void>(
-          buildDeleteGameCloudSaveSnapshotsUrl(objectId, shop),
-          {
-            needsAuth: true,
-            needsSubscription: true,
-          }
-        ),
+        storage.config.kind === "local-folder"
+          ? deleteLocalFolderGameSnapshots(
+              storage.config.localRoot!,
+              objectId,
+              shop
+            )
+          : HydraApi.delete<void>(
+              buildDeleteGameCloudSaveSnapshotsUrl(objectId, shop),
+              {
+                needsAuth: true,
+                needsSubscription: true,
+              }
+            ),
       updateSnapshot: async () => {
         const aggregateHash = NativeAddon.buildSnapshotAggregateHash({
           variants: proposal.variants,
@@ -102,37 +112,39 @@ export const untrackCloudSaveCustomPath = (
   }
 
   const scopeKey = cloudSaveOperationScopeKey(objectId, shop);
-  return cloudSaveOperationGate.runSync(
-    scopeKey,
-    JSON.stringify(["untrack-custom-path", rawPath]),
-    async () => {
-      const context = await getCloudSaveGameContext(objectId, shop);
-      const customPathContext = cloudSaveCustomPathContextFromPathContext(
-        context.pathContext
-      );
-      return withCloudSaveCustomPathStoreMutation(
-        shop,
-        objectId,
-        customPathContext,
-        async (_storageKey, bindings, mutations) =>
-          executeCloudSaveCustomPathUntracking({
-            publishRemoval: () =>
-              publishCustomPathRemoval(
-                objectId,
-                shop,
-                rawPath,
-                context,
-                bindings
-              ),
-            removeBinding: () => mutations.remove(rawPath),
-            dismissPendingApproval: () =>
-              dismissPendingCloudSaveCustomPathApprovalForRawPath(
-                shop,
-                objectId,
-                rawPath
-              ),
-          })
-      );
-    }
+  return runWithCloudSaveStorageConfigurationLock(() =>
+    cloudSaveOperationGate.runSync(
+      scopeKey,
+      JSON.stringify(["untrack-custom-path", rawPath]),
+      async () => {
+        const context = await getCloudSaveGameContext(objectId, shop);
+        const customPathContext = cloudSaveCustomPathContextFromPathContext(
+          context.pathContext
+        );
+        return withCloudSaveCustomPathStoreMutation(
+          shop,
+          objectId,
+          customPathContext,
+          async (_storageKey, bindings, mutations) =>
+            executeCloudSaveCustomPathUntracking({
+              publishRemoval: () =>
+                publishCustomPathRemoval(
+                  objectId,
+                  shop,
+                  rawPath,
+                  context,
+                  bindings
+                ),
+              removeBinding: () => mutations.remove(rawPath),
+              dismissPendingApproval: () =>
+                dismissPendingCloudSaveCustomPathApprovalForRawPath(
+                  shop,
+                  objectId,
+                  rawPath
+                ),
+            })
+        );
+      }
+    )
   );
 };

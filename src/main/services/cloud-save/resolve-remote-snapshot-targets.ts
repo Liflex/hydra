@@ -13,10 +13,12 @@ import type {
 
 import { NativeAddon } from "../native-addon";
 import { validateRestoreManifest } from "./cloud-save-contract";
+import { getCloudSaveStorageSelection } from "./cloud-save-storage-config";
 import { getCloudSaveGameContext } from "./cloud-save-game-context";
 import { cloudSaveCustomPathContextFromPathContext } from "./custom-path";
 import { customPathToCloudSaveRule } from "./custom-path-store";
 import { getUsableCloudSaveCustomPathBindings } from "./custom-path-overlap";
+import { getLocalFolderSnapshotRestoreManifest } from "./local-folder-cloud-save-storage";
 
 const isWinePrefixValid = (winePrefixPath?: string) => {
   if (!winePrefixPath) return false;
@@ -30,6 +32,13 @@ const isWinePrefixValid = (winePrefixPath?: string) => {
 export const getRemoteSnapshotRestoreManifest = async (
   snapshot: RemoteSnapshotSummary | RemoteGameSnapshot
 ): Promise<RestoreManifestResponse> => {
+  const storage = await getCloudSaveStorageSelection();
+  if (storage.config.kind === "local-folder") {
+    return getLocalFolderSnapshotRestoreManifest(
+      storage.config.localRoot!,
+      snapshot
+    );
+  }
   const manifest = validateRestoreManifest(
     await HydraApi.get<unknown>(
       "/profile/cloud-saves/snapshot-restore-manifest",

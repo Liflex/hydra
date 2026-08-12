@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog } from "electron";
 
 import {
-  assertCloudSaveSubscription,
+  assertCloudSaveStorageAccess,
   assertCloudSaveCustomPathDoesNotOverlap,
   assertCloudSaveCustomPathHasEligibleFiles,
   assertCloudSaveDeletionInactive,
@@ -24,7 +24,7 @@ registerEvent(
     objectId: string,
     shop: GameShop
   ): Promise<SelectCloudSaveCustomPathResult> => {
-    assertCloudSaveSubscription();
+    await assertCloudSaveStorageAccess();
     if (isGameRunning(objectId, shop)) {
       throw new Error("cloud_save_custom_path_game_running");
     }

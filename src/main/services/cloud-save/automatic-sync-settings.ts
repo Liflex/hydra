@@ -11,15 +11,21 @@ import type {
 } from "@types";
 
 import { WindowManager } from "../window-manager";
-import { assertCloudSaveSubscription } from "./cloud-save-access";
+import { assertCloudSaveStorageAccess } from "./cloud-save-access";
+import { getCloudSaveStorageSelection } from "./cloud-save-storage-config";
 import {
   getCloudSaveAutomaticSyncStateForMode,
   getNextCloudSaveAutomaticSyncMode,
   resolveStoredCloudSaveAutomaticSyncModeForShop,
 } from "./automatic-sync-mode";
 
-const getAutomaticSyncKey = (shop: GameShop, objectId: string) =>
-  levelKeys.game(shop, objectId);
+const getAutomaticSyncStorage = async (shop: GameShop, objectId: string) => {
+  const storage = await getCloudSaveStorageSelection();
+  return {
+    storage,
+    key: JSON.stringify([storage.scope, shop, objectId]),
+  };
+};
 
 const notifyAutomaticSyncModeChanged = (
   objectId: string,
@@ -42,12 +48,14 @@ const readCloudSaveAutomaticSyncMode = async (
   objectId: string,
   shop: GameShop
 ) => {
-  const key = getAutomaticSyncKey(shop, objectId);
+  const { key, storage } = await getAutomaticSyncStorage(shop, objectId);
+  const gameKey = levelKeys.game(shop, objectId);
   const [storedV2Enabled, game] = await Promise.all([
     cloudSaveAutomaticSyncSettingsSublevel.get(key),
-    gamesSublevel.get(key),
+    gamesSublevel.get(gameKey),
   ]);
-  const legacyEnabled = game?.automaticCloudSync === true;
+  const legacyEnabled =
+    storage.config.kind === "hydra-cloud" && game?.automaticCloudSync === true;
   const mode = resolveStoredCloudSaveAutomaticSyncModeForShop(
     shop,
     legacyEnabled,
@@ -62,14 +70,19 @@ const persistCloudSaveAutomaticSyncMode = async (
   shop: GameShop,
   mode: CloudSaveAutomaticSyncMode
 ) => {
-  const key = getAutomaticSyncKey(shop, objectId);
-  const game = await gamesSublevel.get(key);
+  const { key, storage } = await getAutomaticSyncStorage(shop, objectId);
+  const gameKey = levelKeys.game(shop, objectId);
+  const game = await gamesSublevel.get(gameKey);
   const state = getCloudSaveAutomaticSyncStateForMode(mode);
   const batch = db.batch();
 
-  if (game && game.automaticCloudSync !== state.legacyEnabled) {
+  if (
+    storage.config.kind === "hydra-cloud" &&
+    game &&
+    game.automaticCloudSync !== state.legacyEnabled
+  ) {
     batch.put(
-      key,
+      gameKey,
       {
         ...game,
         automaticCloudSync: state.legacyEnabled,
@@ -104,7 +117,7 @@ export const setCloudSaveAutomaticSyncEnabled = async (
   enabled: boolean
 ) => {
   if (enabled) {
-    assertCloudSaveSubscription();
+    await assertCloudSaveStorageAccess();
   }
 
   const { mode: currentMode } = await readCloudSaveAutomaticSyncMode(

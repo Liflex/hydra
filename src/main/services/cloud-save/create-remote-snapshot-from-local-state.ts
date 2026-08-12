@@ -16,6 +16,8 @@ import {
   cloudSaveFileKey,
   isNonEmptyString,
 } from "./cloud-save-contract";
+import { getCloudSaveStorageSelection } from "./cloud-save-storage-config";
+import { commitLocalFolderSnapshot } from "./local-folder-cloud-save-storage";
 import { saveCloudSaveSyncAnchor } from "./sync-anchor";
 import {
   isCloudSaveCommitTransportFailure,
@@ -78,6 +80,20 @@ const validateCommitResponse = (value: unknown): CommitSnapshotResponse => {
 };
 
 const commitPendingSnapshot = async (pendingSnapshotId: string) => {
+  const storage = await getCloudSaveStorageSelection();
+  if (storage.config.kind === "local-folder") {
+    const committed = await commitLocalFolderSnapshot(
+      storage.config.localRoot!,
+      pendingSnapshotId
+    );
+    return {
+      snapshotId: committed.snapshotId,
+      version: committed.version,
+      fileCount: committed.fileCount,
+      totalSizeBytes: committed.totalSizeBytes,
+      aggregateHash: committed.aggregateHash,
+    };
+  }
   let response: unknown;
   const request: CommitSnapshotRequest = { pendingSnapshotId };
   for (let attempt = 0; attempt < 2; attempt += 1) {

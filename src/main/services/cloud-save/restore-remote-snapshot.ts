@@ -13,7 +13,7 @@ import type {
 } from "@types";
 
 import { NativeAddon } from "../native-addon";
-import { assertCloudSaveSubscription } from "./cloud-save-access";
+import { assertCloudSaveStorageAccess } from "./cloud-save-access";
 import { cloudSaveFileKey } from "./cloud-save-contract";
 import { getCloudSaveGameContext } from "./cloud-save-game-context";
 import { downloadRemoteSnapshotToTemp } from "./download-remote-snapshot-to-temp";
@@ -34,6 +34,8 @@ import {
 } from "./resolve-remote-snapshot-targets";
 import { saveCloudSaveSyncAnchor } from "./sync-anchor";
 import { verifyDownloadedRestoreFile } from "./verify-downloaded-restore-file";
+import { cleanupLocalFolderSnapshotTemp } from "./local-folder-cloud-save-storage";
+import { runWithCloudSaveStorageConfigurationLock } from "./cloud-save-storage-configuration-lock";
 import { registerCloudSaveCustomPaths } from "./custom-path-store";
 import {
   bindCloudSaveCustomPathToLocalPath,
@@ -154,179 +156,196 @@ export const restoreRemoteSnapshot = async (
   versionChangeAttempt = 0,
   assertEnvironmentCurrent?: () => Promise<void>
 ): Promise<RestoreRemoteSnapshotResult> => {
-  assertCloudSaveSubscription();
+  return runWithCloudSaveStorageConfigurationLock(async () => {
+    const storage = await assertCloudSaveStorageAccess();
 
-  const emitProgress = (
-    stage: RestoreProgressPayload["stage"],
-    processedFiles: number,
-    totalFiles: number
-  ) => onProgress?.({ gameId, stage, processedFiles, totalFiles });
+    const emitProgress = (
+      stage: RestoreProgressPayload["stage"],
+      processedFiles: number,
+      totalFiles: number
+    ) => onProgress?.({ gameId, stage, processedFiles, totalFiles });
 
-  const snapshot =
-    knownSnapshot ??
-    (await listRemoteGameSnapshots(gameId.objectId, gameId.shop)).find(
-      (item) => item.id === snapshotId
+    const snapshot =
+      knownSnapshot ??
+      (await listRemoteGameSnapshots(gameId.objectId, gameId.shop)).find(
+        (item) => item.id === snapshotId
+      );
+    if (!snapshot) throw new Error("cloud_save_restore_snapshot_not_found");
+    const tempSnapshotId = `${snapshot.id}-${snapshot.version}`;
+
+    emitProgress("starting", 0, 0);
+    const manifest = await getRemoteSnapshotRestoreManifest(snapshot);
+    if (
+      manifest.snapshot.shop !== gameId.shop ||
+      manifest.snapshot.objectId !== gameId.objectId
+    ) {
+      throw new Error("Restore snapshot does not belong to the requested game");
+    }
+
+    const requestedIds = requestedEntryIds ? new Set(requestedEntryIds) : null;
+    const selectedFiles = requestedIds
+      ? manifest.files.filter((file) =>
+          requestedIds.has(cloudSaveFileKey(file))
+        )
+      : manifest.files;
+    const selectedIds = new Set(selectedFiles.map(cloudSaveFileKey));
+    if (requestedIds && selectedFiles.length !== requestedIds.size) {
+      throw new Error("Requested restore file is missing from manifest");
+    }
+    const usedVariantIds = new Set(selectedFiles.map((file) => file.variantId));
+    const selectedManifest = {
+      ...manifest,
+      variants: manifest.variants.filter((variant) =>
+        usedVariantIds.has(variant.variantId)
+      ),
+      files: selectedFiles,
+    };
+    emitProgress("resolving", 0, selectedFiles.length);
+    const cloudSaveContext =
+      suppliedContext ??
+      (await getCloudSaveGameContext(gameId.objectId, gameId.shop));
+    const plan = await resolveRestoreManifestTargets(
+      selectedManifest,
+      cloudSaveContext.pathContext
     );
-  if (!snapshot) throw new Error("cloud_save_restore_snapshot_not_found");
-  const tempSnapshotId = `${snapshot.id}-${snapshot.version}`;
+    const applicableFileCount = selectedFiles.length - plan.deferred.length;
+    emitProgress("resolving", plan.actions.length, applicableFileCount);
 
-  emitProgress("starting", 0, 0);
-  const manifest = await getRemoteSnapshotRestoreManifest(snapshot);
-  if (
-    manifest.snapshot.shop !== gameId.shop ||
-    manifest.snapshot.objectId !== gameId.objectId
-  ) {
-    throw new Error("Restore snapshot does not belong to the requested game");
-  }
-
-  const requestedIds = requestedEntryIds ? new Set(requestedEntryIds) : null;
-  const selectedFiles = requestedIds
-    ? manifest.files.filter((file) => requestedIds.has(cloudSaveFileKey(file)))
-    : manifest.files;
-  const selectedIds = new Set(selectedFiles.map(cloudSaveFileKey));
-  if (requestedIds && selectedFiles.length !== requestedIds.size) {
-    throw new Error("Requested restore file is missing from manifest");
-  }
-  const usedVariantIds = new Set(selectedFiles.map((file) => file.variantId));
-  const selectedManifest = {
-    ...manifest,
-    variants: manifest.variants.filter((variant) =>
-      usedVariantIds.has(variant.variantId)
-    ),
-    files: selectedFiles,
-  };
-  emitProgress("resolving", 0, selectedFiles.length);
-  const cloudSaveContext =
-    suppliedContext ??
-    (await getCloudSaveGameContext(gameId.objectId, gameId.shop));
-  const plan = await resolveRestoreManifestTargets(
-    selectedManifest,
-    cloudSaveContext.pathContext
-  );
-  const applicableFileCount = selectedFiles.length - plan.deferred.length;
-  emitProgress("resolving", plan.actions.length, applicableFileCount);
-
-  const restoreTargets = plan.actions.filter(
-    (target) => target.action !== "skip-identical"
-  );
-
-  try {
-    emitProgress("downloading", 0, restoreTargets.length);
-    const downloadedFiles = await downloadRemoteSnapshotToTemp(
-      snapshot.id,
-      snapshot.version,
-      restoreTargets,
-      (processedFiles, totalFiles) =>
-        emitProgress("downloading", processedFiles, totalFiles)
+    const restoreTargets = plan.actions.filter(
+      (target) => target.action !== "skip-identical"
     );
-    await verifyDownloadedRestoreFiles(downloadedFiles, emitProgress);
 
-    const current = await assertSnapshotStillCurrent(gameId, snapshot);
-    const versionDecision = getRestoreVersionDecision(
-      snapshot,
-      current,
-      versionChangeAttempt
-    );
-    if (versionDecision !== "stable") {
-      if (versionDecision === "retry" && current) {
-        return restoreRemoteSnapshot(
-          current.id,
+    try {
+      emitProgress("downloading", 0, restoreTargets.length);
+      const downloadedFiles = await downloadRemoteSnapshotToTemp(
+        snapshot.id,
+        snapshot.version,
+        restoreTargets,
+        (processedFiles, totalFiles) =>
+          emitProgress("downloading", processedFiles, totalFiles)
+      );
+      await verifyDownloadedRestoreFiles(downloadedFiles, emitProgress);
+
+      const current = await assertSnapshotStillCurrent(gameId, snapshot);
+      const versionDecision = getRestoreVersionDecision(
+        snapshot,
+        current,
+        versionChangeAttempt
+      );
+      if (versionDecision !== "stable") {
+        if (versionDecision === "retry" && current) {
+          return restoreRemoteSnapshot(
+            current.id,
+            gameId,
+            onProgress,
+            current,
+            cloudSaveContext,
+            requestedEntryIds,
+            updateAnchor,
+            carriedUnresolvedEntryIds,
+            1,
+            assertEnvironmentCurrent
+          );
+        }
+        throw new Error("cloud_save_restore_snapshot_changed_twice");
+      }
+
+      const replacements: ReplaceRestoreTarget[] = buildRestoreReplacements(
+        plan.actions,
+        downloadedFiles
+      );
+      await assertEnvironmentCurrent?.();
+      emitProgress("applying_restore", 0, replacements.length);
+      const result = await replaceRestoreTargets(replacements);
+      emitProgress(
+        "applying_restore",
+        replacements.length,
+        replacements.length
+      );
+      logger.info("[Cloud Save] Restore metadata applied", {
+        restoredFiles: result.restoredFiles.length,
+        timestampedIdenticalFiles: result.skippedFiles.length,
+        updatedDirectories: result.updatedDirectoryCount,
+        metadataFailures: result.metadataFailures.length,
+      });
+
+      const blockedIds = plan.blocked.map(cloudSaveFileKey);
+      const unresolvedRemoteEntryIds = [
+        ...new Set([
+          ...carriedUnresolvedEntryIds.filter(
+            (entryId) => !selectedIds.has(entryId)
+          ),
+          ...blockedIds,
+        ]),
+      ].sort((left, right) => left.localeCompare(right));
+
+      const restoreSucceeded = isRestoreReplacementSuccessful(
+        result,
+        replacements.length
+      );
+      if (restoreSucceeded) {
+        await assertEnvironmentCurrent?.();
+        await registerRestoredCustomPaths(
+          plan.actions,
           gameId,
-          onProgress,
-          current,
-          cloudSaveContext,
-          requestedEntryIds,
-          updateAnchor,
-          carriedUnresolvedEntryIds,
-          1,
-          assertEnvironmentCurrent
+          cloudSaveContext.pathContext
         );
       }
-      throw new Error("cloud_save_restore_snapshot_changed_twice");
-    }
+      if (restoreSucceeded && updateAnchor) {
+        await assertEnvironmentCurrent?.();
+        await saveCloudSaveSyncAnchor(
+          manifest.snapshot.shop,
+          manifest.snapshot.objectId,
+          cloudSaveContext.environmentId,
+          {
+            schemaVersion: 4,
+            environmentId: cloudSaveContext.environmentId,
+            baseSnapshotId: manifest.snapshot.id,
+            baseVersion: manifest.snapshot.version,
+            baseAggregateHash: snapshot.aggregateHash,
+            entries: manifest.files.map((file) => ({
+              variantId: file.variantId,
+              rawPath: file.rawPath,
+              relativePath: file.relativePath,
+              hash: file.hash,
+              sizeBytes: file.sizeBytes,
+            })),
+            unresolvedRemoteEntryIds,
+            updatedAt: new Date().toISOString(),
+          }
+        );
+      }
 
-    const replacements: ReplaceRestoreTarget[] = buildRestoreReplacements(
-      plan.actions,
-      downloadedFiles
-    );
-    await assertEnvironmentCurrent?.();
-    emitProgress("applying_restore", 0, replacements.length);
-    const result = await replaceRestoreTargets(replacements);
-    emitProgress("applying_restore", replacements.length, replacements.length);
-    logger.info("[Cloud Save] Restore metadata applied", {
-      restoredFiles: result.restoredFiles.length,
-      timestampedIdenticalFiles: result.skippedFiles.length,
-      updatedDirectories: result.updatedDirectoryCount,
-      metadataFailures: result.metadataFailures.length,
-    });
-
-    const blockedIds = plan.blocked.map(cloudSaveFileKey);
-    const unresolvedRemoteEntryIds = [
-      ...new Set([
-        ...carriedUnresolvedEntryIds.filter(
-          (entryId) => !selectedIds.has(entryId)
-        ),
-        ...blockedIds,
-      ]),
-    ].sort((left, right) => left.localeCompare(right));
-
-    const restoreSucceeded = isRestoreReplacementSuccessful(
-      result,
-      replacements.length
-    );
-    if (restoreSucceeded) {
-      await assertEnvironmentCurrent?.();
-      await registerRestoredCustomPaths(
-        plan.actions,
-        gameId,
-        cloudSaveContext.pathContext
+      const partial =
+        unresolvedRemoteEntryIds.length > 0 ||
+        result.metadataFailures.length > 0;
+      const restoreResult: RestoreRemoteSnapshotResult = {
+        ok: restoreSucceeded,
+        partial,
+        restoredFiles: result.restoredFiles.length,
+        skippedFiles: result.skippedFiles.length,
+        failedFiles: result.failedFiles.length,
+        metadataFailedPaths: result.metadataFailures.length,
+        blockedFiles: plan.blocked.length,
+        unresolvedRemoteEntryIds,
+      };
+      emitProgress("completed", plan.actions.length, applicableFileCount);
+      return restoreResult;
+    } finally {
+      const cleanup =
+        storage.config.kind === "local-folder"
+          ? cleanupLocalFolderSnapshotTemp(
+              SystemPath.getPath("temp"),
+              snapshot.id,
+              snapshot.version
+            )
+          : NativeAddon.cleanupRestoreTempSnapshot(
+              tempSnapshotId,
+              SystemPath.getPath("temp")
+            );
+      await cleanup.catch((error) =>
+        logger.warn("Failed to clean cloud save restore temp files", error)
       );
     }
-    if (restoreSucceeded && updateAnchor) {
-      await assertEnvironmentCurrent?.();
-      await saveCloudSaveSyncAnchor(
-        manifest.snapshot.shop,
-        manifest.snapshot.objectId,
-        cloudSaveContext.environmentId,
-        {
-          schemaVersion: 4,
-          environmentId: cloudSaveContext.environmentId,
-          baseSnapshotId: manifest.snapshot.id,
-          baseVersion: manifest.snapshot.version,
-          baseAggregateHash: snapshot.aggregateHash,
-          entries: manifest.files.map((file) => ({
-            variantId: file.variantId,
-            rawPath: file.rawPath,
-            relativePath: file.relativePath,
-            hash: file.hash,
-            sizeBytes: file.sizeBytes,
-          })),
-          unresolvedRemoteEntryIds,
-          updatedAt: new Date().toISOString(),
-        }
-      );
-    }
-
-    const partial =
-      unresolvedRemoteEntryIds.length > 0 || result.metadataFailures.length > 0;
-    const restoreResult: RestoreRemoteSnapshotResult = {
-      ok: restoreSucceeded,
-      partial,
-      restoredFiles: result.restoredFiles.length,
-      skippedFiles: result.skippedFiles.length,
-      failedFiles: result.failedFiles.length,
-      metadataFailedPaths: result.metadataFailures.length,
-      blockedFiles: plan.blocked.length,
-      unresolvedRemoteEntryIds,
-    };
-    emitProgress("completed", plan.actions.length, applicableFileCount);
-    return restoreResult;
-  } finally {
-    await NativeAddon.cleanupRestoreTempSnapshot(
-      tempSnapshotId,
-      SystemPath.getPath("temp")
-    ).catch((error) =>
-      logger.warn("Failed to clean cloud save restore temp files", error)
-    );
-  }
+  });
 };

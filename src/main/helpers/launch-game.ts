@@ -10,6 +10,7 @@ import {
   canRunAutomaticCloudSaveSync,
   canCreateCloudSaveUploadGuard,
   createPendingCloudSaveCustomPathApproval,
+  getCloudSaveStorageSelection,
   getCloudSaveGameContext,
   rotateCloudSavePrefixGeneration,
   runAutomaticCloudSaveSyncDetailed,
@@ -17,6 +18,7 @@ import {
   setCloudSaveLaunchGuard,
   shouldBlockGameLaunchForCloudSave,
 } from "@main/services/cloud-save";
+import { runWithCloudSaveStorageConfigurationLock } from "@main/services/cloud-save/cloud-save-storage-configuration-lock";
 import {
   WindowManager,
   logger,
@@ -605,6 +607,9 @@ const launchGameWithCloudSaveChecks = async (
     objectId,
     shop
   );
+  const cloudSaveStorage = shouldRunV2AutomaticSync
+    ? await getCloudSaveStorageSelection()
+    : null;
   const {
     context: compatibilityContext,
     prefixReadyForRestore,
@@ -717,6 +722,7 @@ const launchGameWithCloudSaveChecks = async (
         preLaunchResult
       ),
       createdAt: new Date().toISOString(),
+      storageScope: cloudSaveStorage?.scope,
     });
   }
 
@@ -738,6 +744,8 @@ const launchGameWithCloudSaveChecks = async (
 };
 
 export const launchGame = (options: LaunchGameOptions) =>
-  runWithCloudSaveLaunchGate(options.objectId, options.shop, () =>
-    launchGameWithCloudSaveChecks(options)
+  runWithCloudSaveStorageConfigurationLock(() =>
+    runWithCloudSaveLaunchGate(options.objectId, options.shop, () =>
+      launchGameWithCloudSaveChecks(options)
+    )
   );

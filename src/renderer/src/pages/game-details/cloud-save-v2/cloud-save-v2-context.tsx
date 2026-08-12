@@ -19,6 +19,7 @@ import type {
   CloudSaveConflictResolution,
   CloudSaveCustomPathApproval,
   CloudSaveOverview,
+  CloudSaveStorageConfig,
   CloudSaveSyncProgressPayload,
   GameShop,
 } from "@types";
@@ -47,6 +48,10 @@ interface CloudSaveV2ContextValue {
   progress: CloudSaveSyncProgressPayload | null;
   hasExecutablePath: boolean;
   canUseCloudSaves: boolean;
+  canUseHydraCloud: boolean;
+  storageConfig: CloudSaveStorageConfig | null;
+  selectLocalCloudSaveFolder: () => Promise<void>;
+  switchToHydraCloudSaveStorage: () => Promise<void>;
   openManager: () => void;
   openFileBrowser: () => void;
   runCloudSaveOperation: (
@@ -155,14 +160,37 @@ export function CloudSaveV2Provider({
     setShowGameOptionsModal,
     setGameOptionsInitialCategory,
   } = useContext(gameDetailsContext);
+  const [storageConfig, setStorageConfig] =
+    useState<CloudSaveStorageConfig | null>(null);
+  const [isStorageConfigLoading, setIsStorageConfigLoading] = useState(true);
+  const refreshStorageConfig = useCallback(
+    () =>
+      window.electron
+        .getCloudSaveStorageConfig()
+        .then(setStorageConfig)
+        .catch(() => setStorageConfig(null))
+        .finally(() => setIsStorageConfigLoading(false)),
+    []
+  );
+  useEffect(() => {
+    void refreshStorageConfig();
+    window.addEventListener("focus", refreshStorageConfig);
+    return () => window.removeEventListener("focus", refreshStorageConfig);
+  }, [refreshStorageConfig]);
   const cloudSaveAccessAction = getCloudSaveAccessAction(
+    storageConfig?.kind ?? "hydra-cloud",
     Boolean(userDetails),
     hasActiveSubscription
   );
   const canUseCloudSaves = cloudSaveAccessAction === "open";
+  const canUseHydraCloud =
+    Boolean(userDetails) && hasActiveSubscription === true;
   const hasExecutablePath = Boolean(game?.executablePath);
   const canCheckCloudSaves =
-    shop === "steam" && canUseCloudSaves && hasExecutablePath;
+    shop === "steam" &&
+    !isStorageConfigLoading &&
+    canUseCloudSaves &&
+    hasExecutablePath;
   const {
     overview,
     isAutomaticSyncEnabled,
@@ -456,6 +484,15 @@ export function CloudSaveV2Provider({
     setWasOpenedFromLaunchConflict(false);
     setIsModalVisible(true);
   }, [cloudSaveAccessAction, showHydraCloudModal]);
+
+  const selectLocalCloudSaveFolder = useCallback(async () => {
+    const config = await window.electron.selectLocalCloudSaveFolder();
+    if (config) setStorageConfig(config);
+  }, []);
+
+  const switchToHydraCloudSaveStorage = useCallback(async () => {
+    setStorageConfig(await window.electron.useHydraCloudSaveStorage());
+  }, []);
 
   const handleSelectExecutable = () => {
     setIsModalVisible(false);
@@ -871,6 +908,10 @@ export function CloudSaveV2Provider({
       progress,
       hasExecutablePath,
       canUseCloudSaves,
+      canUseHydraCloud,
+      storageConfig,
+      selectLocalCloudSaveFolder,
+      switchToHydraCloudSaveStorage,
       openManager,
       openFileBrowser,
       runCloudSaveOperation,
@@ -879,6 +920,7 @@ export function CloudSaveV2Provider({
     }),
     [
       canUseCloudSaves,
+      canUseHydraCloud,
       errorMessageKey,
       hasError,
       hasExecutablePath,
@@ -890,6 +932,9 @@ export function CloudSaveV2Provider({
       openFileBrowser,
       overview,
       progress,
+      selectLocalCloudSaveFolder,
+      storageConfig,
+      switchToHydraCloudSaveStorage,
       runCloudSaveOperation,
       setAutomaticSyncEnabled,
     ]

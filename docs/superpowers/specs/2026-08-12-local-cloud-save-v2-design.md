@@ -2,8 +2,7 @@
 
 ## Status
 
-Proposed and approved in conversation on 2026-08-12. Implementation begins
-only after the user reviews this document.
+Implemented for fork release `4.1.2-local.1` on 2026-08-12.
 
 ## Objective
 
@@ -87,16 +86,19 @@ hidden directory. The name and schema version are owned by the fork:
 ```text
 <root>/.hydra-local-cloud/v1/
   blobs/sha256/<hash>
-  snapshots/<shop>/<objectId>/<snapshot-id>.json
-  games/<shop>/<objectId>/state.json
-  staging/<operation-id>/
+  games/<sha256([shop,objectId])>/state.json
+  games/<sha256([shop,objectId])>/snapshots/<snapshot-id>/<version>.json
+  staging/<operation-id>.json
+  locks/<sha256([shop,objectId])>.lock
 ```
 
 Blob files are identified by verified SHA-256 and snapshots are immutable.
 `state.json` records the active snapshot and version for a game. Publishing a
 snapshot stages blob and metadata writes, verifies the expected base version,
-then atomically publishes the new state. A stale base version produces a V2
-conflict; it cannot overwrite the active snapshot.
+then atomically publishes the new state under a per-game lock. A stale base
+version produces a V2 conflict; it cannot overwrite the active snapshot. Lock
+files live outside removable game directories, refresh while held, and stale
+locks expire conservatively after five minutes.
 
 Partial staging data is never advertised as an active snapshot. Missing blobs,
 invalid metadata, unexpected paths, or hash mismatches fail the operation
@@ -111,12 +113,10 @@ and transfers its selected root to Local folder mode. It does not move files.
 New V2 snapshots use `.hydra-local-cloud/v1`; legacy data remains under
 `artifacts/<shop>/<objectId>/`.
 
-Existing `.tar` archives are read-only recovery artifacts. A game with legacy
-artifacts may expose a clearly labelled manual recovery action. Recovery is
-never part of automatic sync and never happens during migration. It validates
-the archive and its paths, extracts only into staging, and leaves current saves
-unchanged on any validation, extraction, or restore error. New archives are
-not created in the legacy format.
+Existing `.tar` archives remain untouched read-only recovery artifacts. This
+minimal migration deliberately does not import, move, extract, or automatically
+restore them; recovery remains an explicit manual task outside the V2 sync
+flow. New archives are not created in the legacy format.
 
 ## Failure handling and observability
 
@@ -128,6 +128,11 @@ not created in the legacy format.
   absolute file paths in user-visible messages.
 - A per-game operation gate prevents duplicate in-process operations. Version
   comparison and atomic publish guard against stale external state.
+- A storage-mode change is rejected while a sync, restore, deletion, custom
+  path publication, or pre-launch/post-exit guard is active. Consequently all
+  transport calls in one operation use one selected backend.
+- A local manifest is accepted only when its canonical V2 aggregate hash and
+  every referenced blob both validate.
 
 ## Verification plan
 
@@ -140,8 +145,8 @@ The implementation must add or update focused tests for these risks:
    versions, incomplete metadata, and hash mismatches.
 4. A simultaneous or externally changed folder state produces a conflict rather
    than an automatic overwrite.
-5. Legacy configuration migration preserves paths and bytes; legacy recovery
-   changes no target save on failure.
+5. Legacy configuration migration preserves the selected path and leaves all
+   legacy archive bytes in place.
 6. Pre-launch and post-exit automatic sync use the active selected backend.
 
 Run the selected upstream Cloud Save V2 test suite, local storage tests,

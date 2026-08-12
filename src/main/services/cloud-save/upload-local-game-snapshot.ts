@@ -13,6 +13,8 @@ import type {
 import { NativeAddon } from "../native-addon";
 import { buildLocalGameSnapshotContext } from "./build-local-game-snapshot";
 import { cloudSaveFileKey } from "./cloud-save-contract";
+import { getCloudSaveStorageSelection } from "./cloud-save-storage-config";
+import { prepareLocalFolderSnapshot } from "./local-folder-cloud-save-storage";
 import { buildPrepareSnapshotPayload } from "./prepare-snapshot-payload";
 import {
   groupUploadsByHash,
@@ -59,6 +61,44 @@ export const uploadLocalGameSnapshot = async (
   const aggregateHash = resolvedOptions.aggregateHash ?? context.aggregateHash;
 
   assertCloudSaveUploadWithinLimits(proposalFiles);
+
+  const storage = await getCloudSaveStorageSelection();
+  if (storage.config.kind === "local-folder") {
+    const totalBytes = proposalFiles.reduce(
+      (total, file) => total + file.sizeBytes,
+      0
+    );
+    onProgress?.({
+      completedFiles: 0,
+      totalFiles: proposalFiles.length,
+      completedBytes: 0,
+      totalBytes,
+      currentFile: null,
+    });
+    const pendingSnapshotId = await prepareLocalFolderSnapshot({
+      root: storage.config.localRoot!,
+      objectId,
+      shop,
+      baseVersion: resolvedOptions.baseVersion,
+      variants: proposalVariants,
+      files: proposalFiles,
+      customPathRawPaths: proposalCustomPathRawPaths,
+      aggregateHash,
+      sourceFiles: context.sourceFiles,
+    });
+    onProgress?.({
+      completedFiles: proposalFiles.length,
+      totalFiles: proposalFiles.length,
+      completedBytes: totalBytes,
+      totalBytes,
+      currentFile: null,
+    });
+    return {
+      pendingSnapshotId,
+      uploadedFiles: proposalFiles.length,
+      skippedFiles: 0,
+    };
+  }
 
   const response = validatePrepareResponse(
     await HydraApi.post<unknown>(

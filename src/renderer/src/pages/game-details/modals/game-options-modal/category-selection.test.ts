@@ -70,14 +70,14 @@ describe("game options category selection", () => {
     );
   });
 
-  it("falls back when cloud access is lost", () => {
+  it("keeps Cloud Save V2 settings available to configure local storage", () => {
     assert.equal(
       getAvailableGameSettingsCategory("hydra_cloud", {
         cloudSaveAccessAction: "paywall",
         showCloudSaveV2Settings: true,
         showLegacyCloudSaveSettings: true,
       }),
-      "general"
+      "hydra_cloud"
     );
   });
 });

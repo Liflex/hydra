@@ -43,8 +43,12 @@ const invalidateSettledGamePageAttemptOnObservationChange = (
   }
 };
 
-export const buildCloudSaveObservationKey = (analysis: CloudSaveAnalysis) => {
+export const buildCloudSaveObservationKey = (
+  analysis: CloudSaveAnalysis,
+  storageScope = "hydra-cloud"
+) => {
   const payload = {
+    storageScope,
     environmentId: analysis.environmentId,
     manifestKey: analysis.localSnapshot.manifestKey ?? null,
     ruleSourceRevision: analysis.localSnapshot.ruleSourceRevision,

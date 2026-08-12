@@ -5,24 +5,17 @@ import {
   db,
   levelKeys,
 } from "@main/level";
-import type { GameShop, User } from "@types";
+import type { GameShop } from "@types";
 
 import { isCloudSaveSyncAnchorKeyForGame } from "./sync-anchor-key";
-
-const getCurrentUserId = async () => {
-  const user = await db.get<string, User>(levelKeys.user, {
-    valueEncoding: "json",
-  });
-  if (!user?.id) throw new Error("Cloud save deletion requires a user");
-  return user.id;
-};
+import { getCloudSaveStorageOwnerId } from "./cloud-save-storage-config";
 
 export const clearCloudSaveLocalState = async (
   objectId: string,
   shop: GameShop,
   customPathStorageKey: string
 ) => {
-  const userId = await getCurrentUserId();
+  const userId = await getCloudSaveStorageOwnerId();
   const cacheKey = levelKeys.game(shop, objectId);
   const anchorKeys: string[] = [];
   for await (const [key] of cloudSaveSyncAnchorsSublevel.iterator()) {

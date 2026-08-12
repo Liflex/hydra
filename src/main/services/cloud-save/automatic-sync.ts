@@ -7,12 +7,14 @@ import type {
 } from "@types";
 import { gamesSublevel, levelKeys } from "@main/level";
 
-import { HydraApi } from "../hydra-api";
 import { isGameRunning } from "../game-running-state";
 import { logger } from "../logger";
 import { WindowManager } from "../window-manager";
 import { getCloudSaveAutomaticSyncEnabled } from "./automatic-sync-settings";
-import { canAccessCloudSaves } from "./cloud-save-access";
+import {
+  assertCloudSaveStorageAccess,
+  canAccessConfiguredCloudSaves,
+} from "./cloud-save-access";
 import { syncGameCloudSave } from "./sync-game-cloud-save";
 import { getCloudSaveGameContext } from "./cloud-save-game-context";
 import { getCloudSaveErrorDetails } from "./cloud-save-error-details";
@@ -21,6 +23,7 @@ import { isCloudSaveExecutableMissingError } from "./executable-path-guard";
 import {
   canUploadCloudSaveAfterLaunch,
   consumeCloudSaveLaunchGuard,
+  releaseConsumedCloudSaveLaunchGuard,
 } from "./launch-guard";
 import { CloudSaveOperationCoordinator } from "./operation-coordinator";
 import {
@@ -61,10 +64,7 @@ export const canRunAutomaticCloudSaveSync = async (
 ) => {
   if (
     shop !== "steam" ||
-    !canAccessCloudSaves(
-      HydraApi.isLoggedIn(),
-      HydraApi.hasActiveSubscription()
-    ) ||
+    !(await canAccessConfiguredCloudSaves()) ||
     (await isPendingDeletionBlockingAutomaticSync(objectId, shop)) ||
     !(await getCloudSaveAutomaticSyncEnabled(objectId, shop))
   ) {
@@ -88,13 +88,7 @@ export const runAutomaticCloudSaveSyncDetailed = async (
   suppliedContext?: Awaited<ReturnType<typeof getCloudSaveGameContext>>,
   expectedRemoteHash?: string | null
 ): Promise<AutomaticCloudSaveSyncOutcome> => {
-  if (
-    shop !== "steam" ||
-    !canAccessCloudSaves(
-      HydraApi.isLoggedIn(),
-      HydraApi.hasActiveSubscription()
-    )
-  ) {
+  if (shop !== "steam" || !(await canAccessConfiguredCloudSaves())) {
     return { status: "skipped", result: null };
   }
 
@@ -320,52 +314,56 @@ export const runAutomaticCloudSavePostExit = async (
   shop: GameShop
 ): Promise<SyncGameCloudSaveResult | null> => {
   const guard = consumeCloudSaveLaunchGuard(objectId, shop);
-  if (
-    !canAccessCloudSaves(
-      HydraApi.isLoggedIn(),
-      HydraApi.hasActiveSubscription()
-    )
-  ) {
-    return null;
-  }
-  if (!guard?.uploadAllowed) {
-    logger.warn("[Cloud Save] Post-exit upload blocked by launch guard", {
-      shop,
-      objectId,
-      reason: guard ? "pre_launch_not_safe" : "missing_launch_guard",
-    });
-    return null;
-  }
-
-  const context = await getCloudSaveGameContext(objectId, shop).catch(
-    (error: unknown) => {
-      logger.error("[Cloud Save] Failed to verify post-exit environment", {
+  try {
+    const storage = await assertCloudSaveStorageAccess().catch(() => null);
+    if (!storage || guard?.storageScope !== storage.scope) {
+      logger.warn("[Cloud Save] Post-exit upload blocked by storage change", {
         shop,
         objectId,
-        errorName: error instanceof Error ? error.name : "UnknownError",
       });
       return null;
     }
-  );
-  if (
-    !context ||
-    !canUploadCloudSaveAfterLaunch(guard, context.environmentId)
-  ) {
-    logger.warn(
-      "[Cloud Save] Post-exit upload blocked after environment change",
-      {
+    if (!guard.uploadAllowed) {
+      logger.warn("[Cloud Save] Post-exit upload blocked by launch guard", {
         shop,
         objectId,
+        reason: "pre_launch_not_safe",
+      });
+      return null;
+    }
+
+    const context = await getCloudSaveGameContext(objectId, shop).catch(
+      (error: unknown) => {
+        logger.error("[Cloud Save] Failed to verify post-exit environment", {
+          shop,
+          objectId,
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+        return null;
       }
     );
-    return null;
-  }
+    if (
+      !context ||
+      !canUploadCloudSaveAfterLaunch(guard, context.environmentId)
+    ) {
+      logger.warn(
+        "[Cloud Save] Post-exit upload blocked after environment change",
+        {
+          shop,
+          objectId,
+        }
+      );
+      return null;
+    }
 
-  return runAutomaticCloudSaveSync(
-    objectId,
-    shop,
-    "post-exit",
-    context,
-    guard.baseRemoteHash
-  );
+    return runAutomaticCloudSaveSync(
+      objectId,
+      shop,
+      "post-exit",
+      context,
+      guard.baseRemoteHash
+    );
+  } finally {
+    releaseConsumedCloudSaveLaunchGuard(guard);
+  }
 };

@@ -53,6 +53,10 @@ describe("automatic cloud save observation", () => {
       originalKey
     );
     assert.notEqual(
+      buildCloudSaveObservationKey(original, "local-folder:other"),
+      originalKey
+    );
+    assert.notEqual(
       buildCloudSaveObservationKey(
         analysis({
           activeRemoteSnapshot: {

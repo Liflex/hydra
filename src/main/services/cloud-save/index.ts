@@ -5,6 +5,8 @@ export * from "./automatic-sync-settings";
 export * from "./automatic-sync-default-migration";
 export * from "./build-local-game-snapshot";
 export * from "./cloud-save-access";
+export * from "./cloud-save-storage-config";
+export * from "./local-folder-cloud-save-storage";
 export * from "./cloud-save-environment";
 export * from "./cloud-save-game-context";
 export * from "./cloud-save-modal-sync-flow";

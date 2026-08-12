@@ -60,6 +60,7 @@ import type {
   SelectCloudSaveCustomPathApprovalResult,
   ConfirmCloudSaveCustomPathApprovalResult,
   ConfirmCloudSaveCustomPathRebindApprovalResult,
+  CloudSaveStorageConfig,
   LegacySaveExportIpcProgress,
   LegacySaveExportProgress,
   LegacySaveExportResult,
@@ -161,6 +162,18 @@ contextBridge.exposeInMainWorld("electron", {
       objectId,
       shop
     ) as Promise<CloudSaveV2FileDetails>,
+  getCloudSaveStorageConfig: () =>
+    ipcRenderer.invoke(
+      "getCloudSaveStorageConfig"
+    ) as Promise<CloudSaveStorageConfig>,
+  selectLocalCloudSaveFolder: () =>
+    ipcRenderer.invoke(
+      "selectLocalCloudSaveFolder"
+    ) as Promise<CloudSaveStorageConfig | null>,
+  useHydraCloudSaveStorage: () =>
+    ipcRenderer.invoke(
+      "useHydraCloudSaveStorage"
+    ) as Promise<CloudSaveStorageConfig>,
   deleteGameCloudSaveData: (objectId: string, shop: GameShop) =>
     ipcRenderer.invoke(
       "deleteGameCloudSaveData",

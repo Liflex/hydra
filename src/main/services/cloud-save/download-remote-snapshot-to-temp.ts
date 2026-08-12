@@ -8,6 +8,8 @@ import type {
 
 import { NativeAddon } from "../native-addon";
 import { cloudSaveFileKey, validateSnapshotFile } from "./cloud-save-contract";
+import { getCloudSaveStorageSelection } from "./cloud-save-storage-config";
+import { downloadLocalFolderSnapshotToTemp } from "./local-folder-cloud-save-storage";
 import {
   mapWithConcurrency,
   MAX_CONCURRENT_RESTORE_OPERATIONS,
@@ -63,6 +65,24 @@ export const downloadRemoteSnapshotToTemp = async (
   onProgress?: (processedFiles: number, totalFiles: number) => void
 ): Promise<DownloadedRestoreFile[]> => {
   if (requestedFiles?.length === 0) return [];
+  const storage = await getCloudSaveStorageSelection();
+  if (storage.config.kind === "local-folder") {
+    return downloadLocalFolderSnapshotToTemp(
+      storage.config.localRoot!,
+      {
+        id: snapshotId,
+        version: snapshotVersion,
+        fileCount: requestedFiles?.length ?? 0,
+        totalSizeBytes:
+          requestedFiles?.reduce((total, file) => total + file.sizeBytes, 0) ??
+          0,
+        aggregateHash: "0".repeat(64),
+      },
+      requestedFiles,
+      SystemPath.getPath("temp"),
+      onProgress
+    );
+  }
   const files = validateDownloadUrls(
     await HydraApi.get<unknown>(
       "/profile/cloud-saves/snapshot-download-urls",

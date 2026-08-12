@@ -6,7 +6,7 @@ import {
   recordLatestCloudSaveObservation,
 } from "./automatic-sync-observation";
 import { getCloudSaveAutomaticSyncEnabled } from "./automatic-sync-settings";
-import { assertCloudSaveSubscription } from "./cloud-save-access";
+import { assertCloudSaveStorageAccess } from "./cloud-save-access";
 import { cloudSaveFileKey } from "./cloud-save-contract";
 import { getUnconfiguredCloudSaveCustomPathCandidates } from "./custom-path-approval-policy";
 import { getFirstSyncState, getSuggestedCloudSaveAction } from "./sync-game";
@@ -15,7 +15,7 @@ export const getCloudSaveOverview = async (
   objectId: string,
   shop: GameShop
 ): Promise<CloudSaveOverview> => {
-  assertCloudSaveSubscription();
+  const storage = await assertCloudSaveStorageAccess();
 
   const [analysis, isAutomaticSyncEnabled] = await Promise.all([
     analyzeCloudSaveState(objectId, shop),
@@ -40,7 +40,7 @@ export const getCloudSaveOverview = async (
   recordLatestCloudSaveObservation(
     objectId,
     shop,
-    buildCloudSaveObservationKey(analysis)
+    buildCloudSaveObservationKey(analysis, storage.scope)
   );
   let localSnapshotUpdatedAt: string | null = null;
   for (const file of analysis.localSnapshot.files) {
