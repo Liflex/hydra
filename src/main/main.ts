@@ -77,7 +77,11 @@ const initializeRemoteServices = async () => {
   }
 };
 
-export const loadState = async () => {
+/**
+ * Complete only the local prerequisites required before creating the first
+ * window. Network work and download recovery deliberately happen later.
+ */
+export const prepareAppState = async (): Promise<UserPreferences | null> => {
   await Lock.acquireLock();
   await clearLegacyAchievementPersistence();
   await migrateCloudSaveAutomaticSyncDefaults();
@@ -109,17 +113,6 @@ export const loadState = async () => {
     TorBoxClient.authorize(userPreferences.torBoxApiToken);
   }
 
-  GofileApi.initialize();
-
-  if (
-    userPreferences?.appendGlobalTrackersUrl &&
-    userPreferences?.globalTrackersUrl
-  ) {
-    refreshGlobalTrackersUrlCache().catch((err) =>
-      logger.warn("Failed to refresh global tracker URL cache on startup", err)
-    );
-  }
-
   Ludusavi.copyConfigFileToUserData();
   Ludusavi.copyBinaryToUserData();
 
@@ -130,6 +123,27 @@ export const loadState = async () => {
   // Hydrate the local Axios/auth state before resuming any authenticated
   // download. This does not perform a network request.
   await HydraApi.setupApi();
+
+  return userPreferences;
+};
+
+/**
+ * May touch the network, walk game folders, or launch an auxiliary download
+ * process. It must be scheduled only after the first window is created.
+ */
+export const finishStartup = async (
+  userPreferences: UserPreferences | null
+) => {
+  GofileApi.initialize();
+
+  if (
+    userPreferences?.appendGlobalTrackersUrl &&
+    userPreferences?.globalTrackersUrl
+  ) {
+    refreshGlobalTrackersUrlCache().catch((err) =>
+      logger.warn("Failed to refresh global tracker URL cache on startup", err)
+    );
+  }
 
   void initializeRemoteServices().catch((error) => {
     logger.error("[Startup] Remote service initialization failed", error);
@@ -223,4 +237,13 @@ export const loadState = async () => {
   startMainLoop();
 
   SystemPath.checkIfPathsAreAvailable();
+};
+
+/**
+ * Compatibility entry point for callers that deliberately need the whole
+ * startup sequence to finish before continuing.
+ */
+export const loadState = async () => {
+  const userPreferences = await prepareAppState();
+  await finishStartup(userPreferences);
 };

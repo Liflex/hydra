@@ -40,12 +40,15 @@ place and are never imported, moved, or restored automatically.
 
 ### Fork startup and update policy
 
-On Windows, this fork keeps Chromium sandboxing enabled for application-owned
-windows that use the typed preload bridge. The bundled torrent service starts
-only while a torrent must resume or seed, and an idle or HTTP-only library does
-not start or poll it. Remote Hydra service refreshes do not block the first
-window. Builds whose version contains `-local.` do not check the official Hydra
-update feed, so they cannot silently replace the fork with an upstream binary.
+On Windows, this fork does not add Electron's global `--no-sandbox` switch.
+The current preload bridge remains unsandboxed for renderer compatibility, but
+keeps context isolation enabled and Node integration disabled. The first window
+is created after local database, IPC, and persisted-auth preparation; network
+requests, download recovery, and seed checks run afterward. The bundled torrent
+service starts only while a torrent must resume or seed, and an idle or HTTP-only
+library does not start or poll it. Builds whose version contains `-local.` do
+not check the official Hydra update feed, so they cannot silently replace the
+fork with an upstream binary.
 
 ## Build from source and contributing
 

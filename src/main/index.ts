@@ -27,9 +27,10 @@ import { GameShop, UserPreferences } from "@types";
 import { launchGame, openClassicsGame } from "./helpers";
 import { refreshPortableShortcutLauncher } from "./helpers/shortcut-launch";
 import { lookupCachedPlatform } from "./events/library/get-library";
-import { loadState } from "./main";
+import { finishStartup, prepareAppState } from "./main";
 import { getStartupCommandLineSwitches } from "./startup-command-line";
 import { shouldEnableAutoUpdates } from "./release-channel";
+import { initializeInteractiveStartup } from "./startup-sequencing";
 
 crashReporter.start({
   uploadToServer: false,
@@ -168,11 +169,56 @@ const initializeApp = async () => {
     });
   });
 
-  try {
-    await loadState();
-  } catch (error) {
-    logger.error("Failed to load app state during startup", error);
-  }
+  let startupPreferences: UserPreferences | null = null;
+  let startupPrepared = false;
+  let language = "en";
+
+  // Check if starting from a "run" deep link - don't show main window in that case.
+  const deepLinkArg = process.argv.find((arg) =>
+    arg.startsWith("hydralauncher://")
+  );
+  const forceBigPicture = process.argv.includes("--big-picture");
+  const isRunDeepLink = deepLinkArg?.startsWith("hydralauncher://run");
+
+  await initializeInteractiveStartup({
+    prepare: async () => {
+      try {
+        startupPreferences = await prepareAppState();
+        startupPrepared = true;
+      } catch (error) {
+        logger.error("Failed to prepare app state during startup", error);
+      }
+
+      language = await db
+        .get<string, string>(levelKeys.language, {
+          valueEncoding: "utf8",
+        })
+        .catch(() => "en");
+
+      if (language) i18n.changeLanguage(language);
+    },
+    present: async () => {
+      if (!process.argv.includes("--hidden") && !isRunDeepLink) {
+        await WindowManager.createMainWindow({ forceBigPicture });
+      }
+
+      void WindowManager.createSystemTray(language || "en").catch((error) => {
+        logger.error("Failed to create the system tray", error);
+      });
+
+      if (deepLinkArg) {
+        handleDeepLinkPath(deepLinkArg);
+      }
+    },
+    runDeferred: async () => {
+      if (startupPrepared) {
+        await finishStartup(startupPreferences);
+      }
+    },
+    onDeferredError: (error) => {
+      logger.error("Failed to finish background startup work", error);
+    },
+  });
 
   // Suspend can outlive the 60s stall watchdog; reconnect right away instead
   powerMonitor.on("resume", () => {
@@ -182,31 +228,6 @@ const initializeApp = async () => {
       switched: true,
     });
   });
-
-  const language = await db
-    .get<string, string>(levelKeys.language, {
-      valueEncoding: "utf8",
-    })
-    .catch(() => "en");
-
-  if (language) i18n.changeLanguage(language);
-
-  // Check if starting from a "run" deep link - don't show main window in that case
-  const deepLinkArg = process.argv.find((arg) =>
-    arg.startsWith("hydralauncher://")
-  );
-  const forceBigPicture = process.argv.includes("--big-picture");
-  const isRunDeepLink = deepLinkArg?.startsWith("hydralauncher://run");
-
-  if (!process.argv.includes("--hidden") && !isRunDeepLink) {
-    WindowManager.createMainWindow({ forceBigPicture });
-  }
-
-  WindowManager.createSystemTray(language || "en");
-
-  if (deepLinkArg) {
-    handleDeepLinkPath(deepLinkArg);
-  }
 };
 
 app.on("browser-window-created", (_, window) => {

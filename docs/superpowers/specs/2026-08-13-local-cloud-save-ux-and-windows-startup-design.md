@@ -42,18 +42,22 @@ global storage configuration directly.
 ### Windows startup safety
 
 The Windows main process must not add Electron's `--no-sandbox` command-line
-switch. Every application-owned window that uses the typed preload bridge must
-use Chromium sandboxing, context isolation, and disabled Node integration. This
-removes the previous privilege-reducing runtime configuration; it is not
-represented as a user preference. The externally hosted authentication view is
-outside the preload bridge and is not part of this policy.
+switch. The current typed preload bridge is not compatible with Chromium's
+renderer sandbox, so application-owned windows keep `sandbox: false` while
+retaining context isolation and disabled Node integration. Enabling the
+renderer sandbox requires a separate end-to-end preload migration and visual
+smoke. This is not represented as a user preference. The externally hosted
+authentication view is outside the preload bridge and is not part of this
+policy.
 
 The bundled Python torrent service starts only for a resumed torrent or an
 active seed. It is neither started nor polled for an idle library or an
-HTTP-only resume. Remote account refreshes run after local startup work, so an
-unavailable Hydra API cannot delay the first window. Automatic updates are
-disabled for `-local.` fork versions; a fork must ship its own verified update
-channel before that behavior can be enabled.
+HTTP-only resume. The first window is created after local database, IPC, and
+persisted-auth preparation; remote account/source refreshes, Gofile setup,
+download recovery, and seed-folder checks run afterward, so an unavailable
+resource cannot delay the first window. Automatic updates are disabled for
+`-local.` fork versions; a fork must ship its own verified update channel before
+that behavior can be enabled.
 
 Windows no longer downloads CommonRedist installer files in the background at
 application start. The existing game-preflight flow remains the only path that

@@ -22,14 +22,21 @@ automatic-sync choices.
 
 ## Windows startup policy for fork builds
 
-Fork versions containing `-local.` keep Chromium sandboxing enabled for every
-application-owned window that uses the typed preload bridge, and do not contact
-the official Hydra update channel. The externally hosted authentication view is
-isolated from that bridge and has its own window configuration. The Python
-torrent process is started only for a resumed torrent or active seed; an idle
-or HTTP-only library does not start or poll it. Its persisted auth state is
-hydrated before any download resumes, while remote profile refreshes run in the
-background.
+Fork versions containing `-local.` do not add Electron's global `--no-sandbox`
+switch and do not contact the official Hydra update channel. The current typed
+preload bridge requires `sandbox: false`; its application-owned windows retain
+context isolation and disabled Node integration until an end-to-end preload
+migration makes Chromium sandboxing compatible. The externally hosted
+authentication view is isolated from that bridge and has its own window
+configuration. The Python torrent process is started only for a resumed torrent
+or active seed; an idle or HTTP-only library does not start or poll it. Its
+persisted auth state is hydrated before any download resumes.
+
+The critical startup path ends after the local database, IPC handlers, and
+persisted-auth state are ready and the first window has been created. Remote
+profile/source refreshes, Gofile initialization, download recovery, directory
+size checks, and the optional torrent process are deferred work: their timeout
+or failure is logged but must not hold the first window.
 
 CommonRedist installers are not downloaded at application start. They remain
 available only through the existing game-preflight flow. A Windows installer
