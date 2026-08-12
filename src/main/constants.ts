@@ -1,10 +1,11 @@
 import { app } from "electron";
 import path from "node:path";
 import { SystemPath } from "./services/system-path";
+import { isStagingApiUrl } from "./environment";
 
 export const defaultDownloadsPath = SystemPath.getPath("downloads");
 
-export const isStaging = import.meta.env.MAIN_VITE_API_URL.includes("staging");
+export const isStaging = isStagingApiUrl(import.meta.env.MAIN_VITE_API_URL);
 
 export const windowsStartMenuPath = path.join(
   SystemPath.getPath("appData"),
